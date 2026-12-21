@@ -107,7 +107,7 @@
     <div class="card">
       <div class="eyebrow">Северный лес · зимнее ралли</div>
       <h1>DALNIY SEVER</h1>
-      <div class="build-tag">BETA v0.3</div>
+      <div class="build-tag">BETA v0.3.1</div>
       <div class="byline">by NorthStudio</div>
       <div class="subtitle">Зимнее ралли · ВАЗ-2105 · задний привод</div>
       <input id="nick" maxlength="16" autocomplete="nickname" placeholder="Имя пилота">
@@ -273,7 +273,7 @@
       const scene = new THREE.Scene();
       const nightColor = new THREE.Color(0x0d1622);
       scene.background = nightColor;
-      scene.fog = new THREE.FogExp2(new THREE.Color(0x0d1622), 0.073);
+      scene.fog = new THREE.FogExp2(new THREE.Color(0x0d1622), 0.053);
 
       const camera = new THREE.PerspectiveCamera(77, window.innerWidth / window.innerHeight, 0.04, 420);
       camera.rotation.order = 'YXZ';
@@ -2255,7 +2255,7 @@
         return texture;
       }
       const softFlakeTexture = makeSoftFlakeTexture();
-      const FLAKE_COUNT = 48000, FLAKE_RADIUS = 62, FLAKE_HEIGHT = 32;
+      const FLAKE_COUNT = 14000, FLAKE_RADIUS = 62, FLAKE_HEIGHT = 32;
       const flakePositions = new Float32Array(FLAKE_COUNT * 3);
       const flakeVelocities = new Float32Array(FLAKE_COUNT * 3);
       const flakeColors = new Float32Array(FLAKE_COUNT * 3);
@@ -2273,11 +2273,11 @@
       const flakeGeometry = new THREE.BufferGeometry();
       flakeGeometry.setAttribute('position', new THREE.BufferAttribute(flakePositions, 3));
       flakeGeometry.setAttribute('color', new THREE.BufferAttribute(flakeColors, 3));
-      const flakes = new THREE.Points(flakeGeometry, new THREE.PointsMaterial({ map: softFlakeTexture, vertexColors: true, size: .105, sizeAttenuation: true, transparent: true, alphaTest: .012, opacity: .86, depthWrite: false, blending: THREE.AdditiveBlending }));
+      const flakes = new THREE.Points(flakeGeometry, new THREE.PointsMaterial({ map: softFlakeTexture, vertexColors: true, size: .0525, sizeAttenuation: true, transparent: true, alphaTest: .012, opacity: .42, depthWrite: false, blending: THREE.AdditiveBlending }));
       flakes.frustumCulled = false; scene.add(flakes);
 
       // Second, larger near-camera snow layer: stronger turbulent motion in the headlight beams.
-      const NEAR_FLAKE_COUNT = 10000;
+      const NEAR_FLAKE_COUNT = 3000;
       const nearFlakePositions = new Float32Array(NEAR_FLAKE_COUNT * 3);
       const nearFlakeVelocities = new Float32Array(NEAR_FLAKE_COUNT * 3);
       const nearFlakeGeometry = new THREE.BufferGeometry();
@@ -2291,16 +2291,40 @@
         nearFlakeVelocities[k + 2] = rand(-7, 7);
       }
       nearFlakeGeometry.setAttribute('position', new THREE.BufferAttribute(nearFlakePositions, 3));
+      function respawnNearFlake(k, rightX, rightZ, forwardX, forwardZ) {
+        const cx = camera.position.x, cy = camera.position.y, cz = camera.position.z;
+        let placed = false;
+        for (let attempt = 0; attempt < 12; attempt++) {
+          const lateral = rand(-13, 13);
+          const forward = rand(-7, 18);
+          const x = cx + rightX * lateral + forwardX * forward;
+          const y = cy + rand(1.0, 7.0);
+          const z = cz + rightZ * lateral + forwardZ * forward;
+          const dx = x - cx, dy = y - cy, dz = z - cz;
+          if (dx * dx + dy * dy + dz * dz >= 2.5 * 2.5) {
+            nearFlakePositions[k] = x;
+            nearFlakePositions[k + 1] = y;
+            nearFlakePositions[k + 2] = z;
+            placed = true;
+            break;
+          }
+        }
+        if (!placed) {
+          nearFlakePositions[k] = cx + forwardX * 3.2;
+          nearFlakePositions[k + 1] = cy + 0.8;
+          nearFlakePositions[k + 2] = cz + forwardZ * 3.2;
+        }
+      }
       const nearFlakes = new THREE.Points(nearFlakeGeometry, new THREE.PointsMaterial({
-        map: softFlakeTexture, color: 0xe9f5ff, size: .235, sizeAttenuation: true,
-        transparent: true, alphaTest: .018, opacity: .72, depthWrite: false,
+        map: softFlakeTexture, color: 0xe9f5ff, size: .1175, sizeAttenuation: true,
+        transparent: true, alphaTest: .018, opacity: .40, depthWrite: false,
         blending: THREE.AdditiveBlending
       }));
       nearFlakes.frustumCulled = false;
       nearFlakes.renderOrder = 2;
       scene.add(nearFlakes);
 
-      const DRIFT_COUNT = 5200, DRIFT_RADIUS = 48;
+      const DRIFT_COUNT = 1600, DRIFT_RADIUS = 48;
       const driftPositions = new Float32Array(DRIFT_COUNT * 3);
       const driftVelocities = new Float32Array(DRIFT_COUNT * 3);
       const driftColors = new Float32Array(DRIFT_COUNT * 3);
@@ -2318,7 +2342,7 @@
       const driftGeometry = new THREE.BufferGeometry();
       driftGeometry.setAttribute('position', new THREE.BufferAttribute(driftPositions, 3));
       driftGeometry.setAttribute('color', new THREE.BufferAttribute(driftColors, 3));
-      const groundDrift = new THREE.Points(driftGeometry, new THREE.PointsMaterial({ map: softFlakeTexture, vertexColors: true, size: .13, sizeAttenuation: true, transparent: true, alphaTest: .012, opacity: .66, depthWrite: false, blending: THREE.AdditiveBlending }));
+      const groundDrift = new THREE.Points(driftGeometry, new THREE.PointsMaterial({ map: softFlakeTexture, vertexColors: true, size: .065, sizeAttenuation: true, transparent: true, alphaTest: .012, opacity: .40, depthWrite: false, blending: THREE.AdditiveBlending }));
       groundDrift.frustumCulled = false; scene.add(groundDrift);
 
       const MAX_SKID_SEGMENTS = 2200;
@@ -2560,13 +2584,13 @@
         camera.aspect = width / height;
         camera.far = highQuality ? 110 : 90;
         camera.updateProjectionMatrix();
-        if (scene.fog?.isFogExp2) scene.fog.density = highQuality ? .073 : .080;
+        if (scene.fog?.isFogExp2) scene.fog.density = highQuality ? .053 : .058;
         flakes.geometry.setDrawRange(0, highQuality ? FLAKE_COUNT : Math.floor(FLAKE_COUNT * .66));
-        flakes.material.opacity = highQuality ? .98 : .88;
+        flakes.material.opacity = highQuality ? .42 : .36;
         nearFlakeGeometry.setDrawRange(0, highQuality ? NEAR_FLAKE_COUNT : Math.floor(NEAR_FLAKE_COUNT * .66));
-        nearFlakes.material.opacity = highQuality ? .76 : .62;
+        nearFlakes.material.opacity = highQuality ? .40 : .35;
         groundDrift.geometry.setDrawRange(0, highQuality ? DRIFT_COUNT : Math.floor(DRIFT_COUNT * .58));
-        groundDrift.material.opacity = highQuality ? .80 : .62;
+        groundDrift.material.opacity = highQuality ? .40 : .35;
         resizeMainRenderTarget();
       }
       function updateSnow(dt) {
@@ -2598,10 +2622,16 @@
           flakePositions[k + 2] += (windZ + flakeVelocities[k + 2] + vortexZ) * dt;
 
           const dx = flakePositions[k] - state.pos.x, dz = flakePositions[k + 2] - state.pos.z;
-          if (flakePositions[k + 1] < -.25 || Math.abs(dx) > FLAKE_RADIUS || Math.abs(dz) > FLAKE_RADIUS) {
-            flakePositions[k] = state.pos.x + rand(-FLAKE_RADIUS, FLAKE_RADIUS) + forwardX * rand(18, 54);
-            flakePositions[k + 1] = rand(FLAKE_HEIGHT * .52, FLAKE_HEIGHT);
-            flakePositions[k + 2] = state.pos.z + rand(-FLAKE_RADIUS, FLAKE_RADIUS) + forwardZ * rand(18, 54);
+          const cameraDx = flakePositions[k] - camera.position.x;
+          const cameraDy = flakePositions[k + 1] - camera.position.y;
+          const cameraDz = flakePositions[k + 2] - camera.position.z;
+          const insideCameraZone = cameraDx * cameraDx + cameraDy * cameraDy + cameraDz * cameraDz < 2.5 * 2.5;
+          if (flakePositions[k + 1] < -.25 || Math.abs(dx) > FLAKE_RADIUS || Math.abs(dz) > FLAKE_RADIUS || insideCameraZone) {
+            const lateralSpawn = rand(-FLAKE_RADIUS, FLAKE_RADIUS);
+            const forwardSpawn = rand(20, 54);
+            flakePositions[k] = camera.position.x + rightX * lateralSpawn + forwardX * forwardSpawn;
+            flakePositions[k + 1] = camera.position.y + rand(3.0, FLAKE_HEIGHT);
+            flakePositions[k + 2] = camera.position.z + rightZ * lateralSpawn + forwardZ * forwardSpawn;
           }
 
           const relX = flakePositions[k] - headX, relY = flakePositions[k + 1] - headY, relZ = flakePositions[k + 2] - headZ;
@@ -2633,12 +2663,12 @@
           nearFlakePositions[k + 2] += (windZ * 1.22 + nearFlakeVelocities[k + 2] + vortexZ) * dt;
           const dx = nearFlakePositions[k] - state.pos.x;
           const dz = nearFlakePositions[k + 2] - state.pos.z;
-          if (nearFlakePositions[k + 1] < cameraOffset.y - .2 || Math.abs(dx) > 19 || Math.abs(dz) > 24) {
-            const lateral = rand(-13, 13);
-            const forward = rand(-7, nearSpawnForward);
-            nearFlakePositions[k] = state.pos.x + rightX * lateral + forwardX * forward;
-            nearFlakePositions[k + 1] = rand(2.0, 8.0);
-            nearFlakePositions[k + 2] = state.pos.z + rightZ * lateral + forwardZ * forward;
+          const cameraDx = nearFlakePositions[k] - camera.position.x;
+          const cameraDy = nearFlakePositions[k + 1] - camera.position.y;
+          const cameraDz = nearFlakePositions[k + 2] - camera.position.z;
+          const insideCameraZone = cameraDx * cameraDx + cameraDy * cameraDy + cameraDz * cameraDz < 2.5 * 2.5;
+          if (nearFlakePositions[k + 1] < camera.position.y - .2 || Math.abs(dx) > 19 || Math.abs(dz) > 24 || insideCameraZone) {
+            respawnNearFlake(k, rightX, rightZ, forwardX, forwardZ);
           }
         }
         nearFlakeGeometry.attributes.position.needsUpdate = true;
