@@ -107,7 +107,7 @@
     <div class="card">
       <div class="eyebrow">Северный лес · зимнее ралли</div>
       <h1>DALNIY SEVER</h1>
-      <div class="build-tag">BETA v0.2</div>
+      <div class="build-tag">BETA v0.3</div>
       <div class="byline">by NorthStudio</div>
       <div class="subtitle">Зимнее ралли · ВАЗ-2105 · задний привод</div>
       <input id="nick" maxlength="16" autocomplete="nickname" placeholder="Имя пилота">
@@ -273,9 +273,9 @@
       const scene = new THREE.Scene();
       const nightColor = new THREE.Color(0x0d1622);
       scene.background = nightColor;
-      scene.fog = new THREE.FogExp2(new THREE.Color(0x0d1622), 0.068);
+      scene.fog = new THREE.FogExp2(new THREE.Color(0x0d1622), 0.073);
 
-      const camera = new THREE.PerspectiveCamera(68, window.innerWidth / window.innerHeight, 0.04, 420);
+      const camera = new THREE.PerspectiveCamera(77, window.innerWidth / window.innerHeight, 0.04, 420);
       camera.rotation.order = 'YXZ';
       camera.updateProjectionMatrix();
       scene.add(camera);
@@ -446,10 +446,41 @@
         return { color, bump };
       }
       const snowTextures = makeSnowTextures();
+
+      // Grayscale roughness map: compacted wheel tracks are glossy ice,
+      // while untouched snow between and outside the ruts remains matte.
+      function makeRoadRoughnessTexture() {
+        const c = document.createElement('canvas');
+        c.width = 256; c.height = 512;
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = '#d8d8d8';
+        ctx.fillRect(0, 0, c.width, c.height);
+        for (const centre of [0.30, 0.70]) {
+          const x = centre * c.width;
+          const g = ctx.createLinearGradient(x - 34, 0, x + 34, 0);
+          g.addColorStop(0, '#c8c8c8');
+          g.addColorStop(.22, '#737373');
+          g.addColorStop(.42, '#3f3f3f');
+          g.addColorStop(.58, '#3f3f3f');
+          g.addColorStop(.78, '#737373');
+          g.addColorStop(1, '#c8c8c8');
+          ctx.fillStyle = g;
+          ctx.fillRect(x - 34, 0, 68, c.height);
+        }
+        const texture = new THREE.CanvasTexture(c);
+        texture.colorSpace = THREE.NoColorSpace;
+        texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+        texture.anisotropy = MAX_ANISOTROPY;
+        texture.minFilter = THREE.LinearMipmapLinearFilter;
+        texture.magFilter = THREE.LinearFilter;
+        return texture;
+      }
+      const roadRoughnessTexture = makeRoadRoughnessTexture();
       const roadMaterial = new THREE.MeshPhysicalMaterial({
         map: snowTextures.color, bumpMap: snowTextures.bump, bumpScale: 0.105,
-        color: 0xe9f2f8, roughness: 0.32, metalness: 0.018,
-        clearcoat: 0.22, clearcoatRoughness: 0.28
+        roughnessMap: roadRoughnessTexture,
+        color: 0xe9f2f8, roughness: 0.88, metalness: 0.018,
+        clearcoat: 0.32, clearcoatRoughness: 0.18
       });
 
       {
@@ -553,10 +584,11 @@
         collisionCooldown: 0
       };
       const keys = Object.create(null);
-      const cameraOffset = new THREE.Vector3(-0.36, 1.150, -0.20);
+      const cameraOffset = new THREE.Vector3(-0.36, 1.150, -0.14); // 6 cm rearward for a wider cockpit view
       let calibration = false;
       let mouseDown = false, mouseX = 0, mouseY = 0;
       let lookYaw = 0, lookPitch = 0, targetLookYaw = 0, targetLookPitch = 0;
+      let headInertiaYaw = 0;
       let thirdPerson = false;
       const history = [];
       let lastCheckpoint = null;
@@ -1405,6 +1437,9 @@
               const texture = mat[slot];
               if (texture && texture.isTexture) texture.anisotropy = MAX_ANISOTROPY;
             }
+            if (mat.isMeshStandardMaterial || mat.isMeshPhysicalMaterial) {
+              mat.envMapIntensity = Math.max(mat.envMapIntensity ?? 1, 1.12);
+            }
             const matName = (mat.name || '').toLowerCase();
             if (mat.isMeshStandardMaterial || mat.isMeshPhysicalMaterial) {
               const isCabinPlastic = /dash|interior|cabin|plastic|trim|console|panel|seat|steer|wheel|upholstery|обив/i.test(meshName + ' ' + matName);
@@ -2137,23 +2172,27 @@
       }
       function updateCamera(dt) {
         const speedKmh = Math.abs(state.speed) * 3.6;
-        const targetFov = lerp(68, 80, smoothstep(48, 128, speedKmh));
+        const targetFov = lerp(77, 84, smoothstep(48, 128, speedKmh));
         camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 2.5);
         camera.updateProjectionMatrix();
         lookYaw += (targetLookYaw - lookYaw) * Math.min(1, dt * 6);
         lookPitch += (targetLookPitch - lookPitch) * Math.min(1, dt * 6);
+        const headTurnTarget = clamp(-state.angularVel * .006 - state.steerAngle * .018, -.035, .035);
+        headInertiaYaw += (headTurnTarget - headInertiaYaw) * Math.min(1, dt * 2.6);
         const rpmVibration = (.0012 + state.rpm / 7600 * .0042);
         const roadTexture = Math.sin(state.elapsed * 9.2) * Math.min(.024, speedKmh / 720) + Math.sin(state.elapsed * 16.7) * Math.min(.013, speedKmh / 1180);
         const motorVibe = Math.sin(state.elapsed * (18 + state.rpm * .003)) * rpmVibration;
         const shoulderRumble = Math.sin(state.elapsed * 31.0) * (Math.abs(state.slip) > 3.2 ? .009 : 0);
-        const bump = roadTexture + motorVibe + shoulderRumble;
-        const shake = state.shake;
+        // Beta v0.3: damp procedural camera vibration by 10x.
+        // Steering/look interpolation remains smooth, so only subtle head inertia is perceived.
+        const bump = (roadTexture + motorVibe + shoulderRumble) * 0.1;
+        const shake = state.shake * 0.1;
         state.shake = Math.max(0, state.shake - dt * 1.65);
         if (!thirdPerson) {
           const offset = worldFromLocal(cameraOffset.x, cameraOffset.z, state.heading);
-          camera.position.set(state.pos.x + offset.x, cameraOffset.y + bump + rand(-shake, shake) * .014, state.pos.z + offset.y);
-          const aimPitch = -.095 + lookPitch + rand(-shake, shake) * .012;
-          const aimYaw = state.heading + lookYaw;
+          camera.position.set(state.pos.x + offset.x, cameraOffset.y + bump + rand(-shake, shake) * .0014, state.pos.z + offset.y);
+          const aimPitch = -.095 + lookPitch + rand(-shake, shake) * .0012;
+          const aimYaw = state.heading + lookYaw + headInertiaYaw;
           const aimDistance = 22;
           const aimDirection = new THREE.Vector3(
             -Math.sin(aimYaw) * Math.cos(aimPitch),
@@ -2161,10 +2200,10 @@
             -Math.cos(aimYaw) * Math.cos(aimPitch)
           );
           camera.lookAt(camera.position.clone().addScaledVector(aimDirection, aimDistance));
-          camera.rotateZ(state.bodyRoll * .48 + rand(-shake, shake) * .014);
+          camera.rotateZ(state.bodyRoll * .12 + rand(-shake, shake) * .0014);
         } else {
           const back = worldFromLocal(0, 7.2, state.heading);
-          camera.position.set(state.pos.x + back.x, 3.25 + bump + shake * .05, state.pos.z + back.y);
+          camera.position.set(state.pos.x + back.x, 3.25 + bump + shake * .005, state.pos.z + back.y);
           camera.lookAt(state.pos.x, 1.0, state.pos.z);
         }
       }
@@ -2216,7 +2255,7 @@
         return texture;
       }
       const softFlakeTexture = makeSoftFlakeTexture();
-      const FLAKE_COUNT = 19000, FLAKE_RADIUS = 62, FLAKE_HEIGHT = 32;
+      const FLAKE_COUNT = 48000, FLAKE_RADIUS = 62, FLAKE_HEIGHT = 32;
       const flakePositions = new Float32Array(FLAKE_COUNT * 3);
       const flakeVelocities = new Float32Array(FLAKE_COUNT * 3);
       const flakeColors = new Float32Array(FLAKE_COUNT * 3);
@@ -2236,6 +2275,30 @@
       flakeGeometry.setAttribute('color', new THREE.BufferAttribute(flakeColors, 3));
       const flakes = new THREE.Points(flakeGeometry, new THREE.PointsMaterial({ map: softFlakeTexture, vertexColors: true, size: .105, sizeAttenuation: true, transparent: true, alphaTest: .012, opacity: .86, depthWrite: false, blending: THREE.AdditiveBlending }));
       flakes.frustumCulled = false; scene.add(flakes);
+
+      // Second, larger near-camera snow layer: stronger turbulent motion in the headlight beams.
+      const NEAR_FLAKE_COUNT = 10000;
+      const nearFlakePositions = new Float32Array(NEAR_FLAKE_COUNT * 3);
+      const nearFlakeVelocities = new Float32Array(NEAR_FLAKE_COUNT * 3);
+      const nearFlakeGeometry = new THREE.BufferGeometry();
+      for (let i = 0; i < NEAR_FLAKE_COUNT; i++) {
+        const k = i * 3;
+        nearFlakePositions[k] = state.pos.x + rand(-12, 12);
+        nearFlakePositions[k + 1] = rand(.25, 6.5);
+        nearFlakePositions[k + 2] = state.pos.z + rand(-12, 18);
+        nearFlakeVelocities[k] = rand(-7, 7);
+        nearFlakeVelocities[k + 1] = rand(8, 17);
+        nearFlakeVelocities[k + 2] = rand(-7, 7);
+      }
+      nearFlakeGeometry.setAttribute('position', new THREE.BufferAttribute(nearFlakePositions, 3));
+      const nearFlakes = new THREE.Points(nearFlakeGeometry, new THREE.PointsMaterial({
+        map: softFlakeTexture, color: 0xe9f5ff, size: .235, sizeAttenuation: true,
+        transparent: true, alphaTest: .018, opacity: .72, depthWrite: false,
+        blending: THREE.AdditiveBlending
+      }));
+      nearFlakes.frustumCulled = false;
+      nearFlakes.renderOrder = 2;
+      scene.add(nearFlakes);
 
       const DRIFT_COUNT = 5200, DRIFT_RADIUS = 48;
       const driftPositions = new Float32Array(DRIFT_COUNT * 3);
@@ -2377,6 +2440,53 @@
       const roadLampGlowPoints = [];
       const nearbyRoadLamps = [];
 
+      // Six reusable real lights follow the closest roadside fixtures.
+      // This keeps the scene lit by lamps without enabling a permanent light at every pole.
+      const ROAD_LIGHT_POOL_SIZE = 6;
+      const roadDynamicLights = [];
+      const roadLampBestIndices = new Int32Array(ROAD_LIGHT_POOL_SIZE);
+      const roadLampBestDistances = new Float32Array(ROAD_LIGHT_POOL_SIZE);
+      for (let i = 0; i < ROAD_LIGHT_POOL_SIZE; i++) {
+        const light = new THREE.PointLight(0xff9d3b, 0, 62, 1.6);
+        light.position.set(0, -100, 0);
+        light.castShadow = false;
+        roadDynamicLights.push(light);
+        scene.add(light);
+      }
+      function updateRoadLightPool() {
+        roadLampBestIndices.fill(-1);
+        roadLampBestDistances.fill(72 * 72);
+        for (let i = 0; i < roadLampGlowPoints.length; i++) {
+          const lamp = roadLampGlowPoints[i];
+          const dx = lamp.x - state.pos.x, dz = lamp.z - state.pos.z;
+          const d2 = dx * dx + dz * dz;
+          if (d2 >= roadLampBestDistances[ROAD_LIGHT_POOL_SIZE - 1]) continue;
+          for (let slot = 0; slot < ROAD_LIGHT_POOL_SIZE; slot++) {
+            if (d2 < roadLampBestDistances[slot]) {
+              for (let move = ROAD_LIGHT_POOL_SIZE - 1; move > slot; move--) {
+                roadLampBestDistances[move] = roadLampBestDistances[move - 1];
+                roadLampBestIndices[move] = roadLampBestIndices[move - 1];
+              }
+              roadLampBestDistances[slot] = d2;
+              roadLampBestIndices[slot] = i;
+              break;
+            }
+          }
+        }
+        for (let slot = 0; slot < ROAD_LIGHT_POOL_SIZE; slot++) {
+          const lampIndex = roadLampBestIndices[slot];
+          const light = roadDynamicLights[slot];
+          if (lampIndex < 0) {
+            light.intensity = 0;
+            continue;
+          }
+          const lamp = roadLampGlowPoints[lampIndex];
+          const distance = Math.sqrt(roadLampBestDistances[slot]);
+          light.position.set(lamp.x, lamp.y - .36, lamp.z);
+          light.intensity = 210 * (1 - smoothstep(42, 72, distance));
+        }
+      }
+
       // Selectable MSAA: render the world into a multisampled WebGLRenderTarget,
       // then present its resolved texture on a fullscreen quad.
       let antiAliasingMode = '4';
@@ -2450,17 +2560,19 @@
         camera.aspect = width / height;
         camera.far = highQuality ? 110 : 90;
         camera.updateProjectionMatrix();
-        if (scene.fog?.isFogExp2) scene.fog.density = highQuality ? .068 : .074;
+        if (scene.fog?.isFogExp2) scene.fog.density = highQuality ? .073 : .080;
         flakes.geometry.setDrawRange(0, highQuality ? FLAKE_COUNT : Math.floor(FLAKE_COUNT * .66));
         flakes.material.opacity = highQuality ? .98 : .88;
+        nearFlakeGeometry.setDrawRange(0, highQuality ? NEAR_FLAKE_COUNT : Math.floor(NEAR_FLAKE_COUNT * .66));
+        nearFlakes.material.opacity = highQuality ? .76 : .62;
         groundDrift.geometry.setDrawRange(0, highQuality ? DRIFT_COUNT : Math.floor(DRIFT_COUNT * .58));
         groundDrift.material.opacity = highQuality ? .80 : .62;
         resizeMainRenderTarget();
       }
       function updateSnow(dt) {
         const t = performance.now() * .001;
-        const gust = 27.0 + Math.sin(t * .55) * 9.0 + Math.sin(t * 1.8) * 5.0 + Math.sin(t * 3.7) * 2.8;
-        const crosswind = 8.0 + Math.sin(t * .42 + 1.4) * 7.0 + Math.sin(t * 2.1) * 2.8;
+        const gust = 30.0 + Math.sin(t * .55) * 11.0 + Math.sin(t * 1.8) * 6.5 + Math.sin(t * 3.7) * 3.8;
+        const crosswind = 12.0 + Math.sin(t * .42 + 1.4) * 10.0 + Math.sin(t * 2.1) * 4.0;
         const windX = Math.sin(state.heading) * gust + Math.cos(state.heading) * crosswind;
         const windZ = Math.cos(state.heading) * gust - Math.sin(state.heading) * crosswind;
         const forwardX = -Math.sin(state.heading), forwardZ = -Math.cos(state.heading);
@@ -2473,6 +2585,7 @@
           const dx = lamp.x - state.pos.x, dz = lamp.z - state.pos.z;
           if (dx * dx + dz * dz < 34 * 34) nearbyRoadLamps.push(lamp);
         }
+        updateRoadLightPool();
 
         const activeFlakeCount = highQuality ? FLAKE_COUNT : Math.floor(FLAKE_COUNT * .66);
         for (let i = 0; i < activeFlakeCount; i++) {
@@ -2507,6 +2620,30 @@
           flakeColors[k + 1] = Math.min(1.65, base * (.88 + beam * .10));
           flakeColors[k + 2] = Math.min(1.65, base * (1.0 - orange * .34));
         }
+        // Near-field flakes ride turbulent gusts around the windshield and headlight cones.
+        const activeNearFlakeCount = highQuality ? NEAR_FLAKE_COUNT : Math.floor(NEAR_FLAKE_COUNT * .66);
+        const nearSpawnForward = 12;
+        for (let i = 0; i < activeNearFlakeCount; i++) {
+          const k = i * 3;
+          const x = nearFlakePositions[k], y = nearFlakePositions[k + 1], z = nearFlakePositions[k + 2];
+          const vortexX = Math.sin(z * .31 + y * .72 + t * 4.6 + i * .013) * 9.5;
+          const vortexZ = Math.cos(x * .29 - y * .61 - t * 4.1 + i * .017) * 8.0;
+          nearFlakePositions[k] += (windX * 1.22 + nearFlakeVelocities[k] + vortexX) * dt;
+          nearFlakePositions[k + 1] -= nearFlakeVelocities[k + 1] * dt;
+          nearFlakePositions[k + 2] += (windZ * 1.22 + nearFlakeVelocities[k + 2] + vortexZ) * dt;
+          const dx = nearFlakePositions[k] - state.pos.x;
+          const dz = nearFlakePositions[k + 2] - state.pos.z;
+          if (nearFlakePositions[k + 1] < cameraOffset.y - .2 || Math.abs(dx) > 19 || Math.abs(dz) > 24) {
+            const lateral = rand(-13, 13);
+            const forward = rand(-7, nearSpawnForward);
+            nearFlakePositions[k] = state.pos.x + rightX * lateral + forwardX * forward;
+            nearFlakePositions[k + 1] = rand(2.0, 8.0);
+            nearFlakePositions[k + 2] = state.pos.z + rightZ * lateral + forwardZ * forward;
+          }
+        }
+        nearFlakeGeometry.attributes.position.needsUpdate = true;
+        nearFlakeGeometry.setDrawRange(0, activeNearFlakeCount);
+
         flakeGeometry.attributes.position.needsUpdate = true;
         flakeGeometry.attributes.color.needsUpdate = true;
 
@@ -2546,9 +2683,11 @@
         const haloMaterial = new THREE.SpriteMaterial({ map: glowTexture, color: 0xffb36b, transparent: true, opacity: .9, blending: THREE.AdditiveBlending, depthWrite: false });
         const poolMaterial = new THREE.MeshBasicMaterial({ map: glowTexture, color: 0xffa34f, transparent: true, opacity: .20, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
         const poolGeometry = new THREE.PlaneGeometry(9.5, 9.5);
-        for (let i = 0; i < TRACK_SAMPLES; i += 88) {
+        const lampStep = Math.max(1, Math.round(TRACK_SAMPLES * 40 / trackLength));
+        let lampOrdinal = 0;
+        for (let i = 0; i < TRACK_SAMPLES; i += lampStep, lampOrdinal++) {
           const p = trackPoints[i], t = trackTangents[i], nx = -t.z, nz = t.x;
-          const side = Math.floor(i / 88) % 2 ? 1 : -1;
+          const side = lampOrdinal % 2 ? 1 : -1;
           const d = halfRoadAt(i) + 5.7;
           const lx = p.x + nx * side * d, lz = p.z + nz * side * d;
           roadLampGlowPoints.push(new THREE.Vector3(lx - nx * side * .62, 4.75, lz - nz * side * .62));
@@ -2561,17 +2700,95 @@
           lens.position.set(-nx * side * .62, 4.75, -nz * side * .62); group.add(lens);
           const halo = new THREE.Sprite(haloMaterial); halo.position.copy(lens.position).add(new THREE.Vector3(0, .08, 0)); halo.scale.set(3.4, 3.4, 1); group.add(halo);
           const pool = new THREE.Mesh(poolGeometry, poolMaterial); pool.rotation.x = -Math.PI / 2; pool.position.set(-nx * side * 2.1, .018, -nz * side * 2.1); pool.scale.set(1, .82, 1); group.add(pool);
-          if (Math.floor(i / 88) % 2 === 0) {
-            const light = new THREE.PointLight(0xffa64c, 34, 32, 1.75); light.position.copy(lens.position).add(new THREE.Vector3(0, -.12, 0)); group.add(light);
-          } else {
-            const light = new THREE.SpotLight(0xffb45c, 46, 34, Math.PI / 3.0, .78, 1.8);
-            light.position.copy(lens.position).add(new THREE.Vector3(0, -.1, 0));
-            light.target.position.set(-nx * side * 4.0, .03, -nz * side * 4.0);
-            group.add(light); group.add(light.target);
-          }
+          // Real illumination is supplied by the six-light dynamic pool above.
         }
       }
       buildRoadLights();
+
+      // Procedural night environment used by the car paint, glass and chrome.
+      // Nearby lamp orbs are rebaked occasionally so passing streetlights animate in reflections.
+      let pmremGenerator = null;
+      let nightEnvironmentTarget = null;
+      let nightEnvironmentScene = null;
+      let nightEnvironmentClock = 0;
+      const nightEnvironmentLampOrbs = [];
+      function initNightEnvironment() {
+        try {
+          pmremGenerator = new THREE.PMREMGenerator(renderer);
+          nightEnvironmentScene = new THREE.Scene();
+          nightEnvironmentScene.background = new THREE.Color(0x0b1420);
+          const dome = new THREE.Mesh(
+            new THREE.SphereGeometry(92, 24, 16),
+            new THREE.MeshBasicMaterial({ color: 0x101c2c, side: THREE.BackSide, depthWrite: false })
+          );
+          nightEnvironmentScene.add(dome);
+
+          const moonGlow = new THREE.Mesh(
+            new THREE.SphereGeometry(5.2, 20, 16),
+            new THREE.MeshBasicMaterial({ color: 0x526986, transparent: true, opacity: .20, depthWrite: false })
+          );
+          moonGlow.position.set(-24, 38, -78);
+          nightEnvironmentScene.add(moonGlow);
+          const moonDisc = new THREE.Mesh(
+            new THREE.SphereGeometry(2.1, 18, 14),
+            new THREE.MeshBasicMaterial({ color: 0xe2edff })
+          );
+          moonDisc.position.set(-25.5, 41, -80);
+          nightEnvironmentScene.add(moonDisc);
+
+          const lampOrbGeometry = new THREE.SphereGeometry(1.45, 12, 10);
+          const lampOrbMaterial = new THREE.MeshBasicMaterial({ color: 0xff9d3b });
+          for (let i = 0; i < ROAD_LIGHT_POOL_SIZE; i++) {
+            const orb = new THREE.Mesh(lampOrbGeometry, lampOrbMaterial);
+            orb.visible = false;
+            nightEnvironmentScene.add(orb);
+            nightEnvironmentLampOrbs.push(orb);
+          }
+          refreshNightEnvironment(true);
+        } catch (error) {
+          console.warn('Procedural PMREM environment unavailable; standard scene lighting remains active.', error);
+          if (nightEnvironmentTarget) nightEnvironmentTarget.dispose();
+          nightEnvironmentTarget = null;
+          if (pmremGenerator) pmremGenerator.dispose();
+          pmremGenerator = null;
+        }
+      }
+      function refreshNightEnvironment(force = false) {
+        if (!pmremGenerator || !nightEnvironmentScene) return;
+        if (!force && nightEnvironmentClock < 3.2) return;
+        nightEnvironmentClock = 0;
+        updateRoadLightPool();
+        for (let i = 0; i < nightEnvironmentLampOrbs.length; i++) {
+          const lampIndex = roadLampBestIndices[i];
+          const orb = nightEnvironmentLampOrbs[i];
+          if (lampIndex < 0) { orb.visible = false; continue; }
+          const lamp = roadLampGlowPoints[lampIndex];
+          const direction = new THREE.Vector3(
+            lamp.x - state.pos.x,
+            lamp.y - 1.25,
+            lamp.z - state.pos.z
+          );
+          if (direction.lengthSq() < 1e-5) direction.set(0, 0, -1);
+          direction.normalize().multiplyScalar(76);
+          orb.position.copy(direction);
+          orb.visible = true;
+        }
+        try {
+          const nextTarget = pmremGenerator.fromScene(nightEnvironmentScene, .035, .1, 100);
+          const previousTarget = nightEnvironmentTarget;
+          nightEnvironmentTarget = nextTarget;
+          scene.environment = nextTarget.texture;
+          if (previousTarget) previousTarget.dispose();
+        } catch (error) {
+          console.warn('Night environment refresh failed; retaining previous reflection map.', error);
+        }
+      }
+      function updateNightEnvironment(dt) {
+        if (!pmremGenerator) return;
+        nightEnvironmentClock += dt;
+        refreshNightEnvironment(false);
+      }
+      initNightEnvironment();
 
       function buildRallySigns() {
         const poleMat = new THREE.MeshStandardMaterial({ color: 0x3c454b, metalness: .72, roughness: .42 });
@@ -2856,6 +3073,7 @@
           radioAccumulator += dt;
           if (radioAccumulator > .08) { drawRadioDisplay(); drawClusterTexture(); radioAccumulator = 0; }
         }
+        updateNightEnvironment(dt);
         renderMainScene();
       }
       requestAnimationFrame(animate);
@@ -2870,7 +3088,19 @@
         if (audioContext && audioContext.state !== 'closed') audioContext.close().catch(() => {});
         if (mainRenderTarget) mainRenderTarget.dispose();
         rearMirrorTarget.dispose();
+        if (nightEnvironmentTarget) nightEnvironmentTarget.dispose();
+        if (pmremGenerator) pmremGenerator.dispose();
+        if (nightEnvironmentScene) {
+          nightEnvironmentScene.traverse((obj) => {
+            if (obj.isMesh) {
+              obj.geometry?.dispose();
+              if (Array.isArray(obj.material)) obj.material.forEach((m) => m.dispose());
+              else obj.material?.dispose();
+            }
+          });
+        }
         presentQuad.geometry.dispose(); presentMaterial.dispose();
+        nearFlakeGeometry.dispose();
         renderer.dispose();
       }, { once: true });
 
