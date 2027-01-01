@@ -1004,6 +1004,7 @@
         }
         mesh.userData.rearMirrorBound = true;
         mesh.userData.mirrorViewLabel = view.label;
+        mesh.userData.mirrorSurfaceSource = 'GLB';
         mesh.renderOrder = 18;
         rearMirrorMeshes.push(mesh);
       }
@@ -1022,6 +1023,7 @@
         carChassis.add(lens);
         lens.userData.rearMirrorBound = true;
         lens.userData.mirrorViewLabel = view.label;
+        lens.userData.mirrorSurfaceSource = 'FALLBACK_LENS';
         rearMirrorMeshes.push(lens);
         return lens;
       }
@@ -1370,6 +1372,7 @@
         clusterPanel.geometry.dispose();
         clusterPanel.geometry = new THREE.PlaneGeometry(panelWidth, panelHeight);
         clusterPanel.position.copy(panelCenter);
+        clusterPanel.userData.anchorSource = lBox ? 'GLB' : 'DRIVER_BINNACLE_FALLBACK';
         clusterPanel.rotation.set(-.16, 0, 0);
         clusterPanel.renderOrder = 90;
         clusterPanel.frustumCulled = false;
@@ -3227,9 +3230,21 @@
       // ---------------------------------------------------------------------
       // GLB model loaders.
       // ---------------------------------------------------------------------
+      function updateVehicleLoadStatus() {
+        const mirrorCounts = rearMirrorMeshes.reduce((acc, mesh) => {
+          const key = mesh.userData.mirrorSurfaceSource === 'GLB' ? 'GLB' : 'LENS';
+          acc[key] = (acc[key] || 0) + 1;
+          return acc;
+        }, {});
+        const mirrorLabel = `${mirrorCounts.GLB || 0} GLB + ${mirrorCounts.LENS || 0} доп.`;
+        const speedoLabel = clusterPanel.visible ? (clusterPanel.userData.anchorSource === 'GLB' ? 'GLB' : 'FALLBACK') : 'OFF';
+        $('loadingNote').textContent =
+          `ВАЗ-2105 ✓ · СПИДОМЕТР ${speedoLabel} · ЗЕРКАЛА ${mirrorLabel} · ДВОРНИКИ ${wiperPivots.length}/2`;
+      }
+
       const loader = new GLTFLoader();
       loader.load('vaz2105.glb', (gltf) => {
-        try { setupCarModel(gltf); $('loadingNote').textContent = 'DALNIY SEVER · ВАЗ-2105 ЗАГРУЖЕНА'; }
+        try { setupCarModel(gltf); updateVehicleLoadStatus(); }
         catch (error) { console.warn('VAZ model setup failed; fallback car remains active.', error); }
       }, (progress) => {
         if (progress.total) $('loadingNote').textContent = `ВАЗ-2105 · ${Math.round(progress.loaded / progress.total * 100)}%`;
@@ -3249,7 +3264,7 @@
           for (const obj of remove) scene.remove(obj);
           for (const geometry of geometries) geometry.dispose();
           for (const material of materials) material.dispose();
-          $('loadingNote').textContent = 'DALNIY SEVER · NORTHSTUDIO · ГОТОВО';
+          updateVehicleLoadStatus();
         } catch (error) { console.warn('snowy_pine_tree.glb setup failed; procedural forest remains active.', error); }
       }, undefined, () => {});
 
