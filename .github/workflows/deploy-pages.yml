@@ -7,6 +7,7 @@ on:
       - 'index.html'
       - 'vaz2105.glb'
       - 'snowy_pine_tree.glb'
+      - 'tools/patch_dalniy_sever.py'
       - '.github/workflows/deploy-pages.yml'
   workflow_dispatch:
 
@@ -32,10 +33,11 @@ jobs:
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
 
-      - name: Prepare static game
+      - name: Prepare static game and corrected model
         run: |
           mkdir -p dist
-          cp index.html vaz2105.glb snowy_pine_tree.glb dist/
+          cp snowy_pine_tree.glb dist/
+          python3 tools/patch_dalniy_sever.py index.html vaz2105.glb dist
           touch dist/.nojekyll
 
       - name: Upload game files
