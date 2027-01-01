@@ -2581,11 +2581,13 @@
       let antiAliasingMode = '8';
       let composer = null;
       let bloomPass = null;
+      let outputPass = null;
       let composerSamples = 0;
 
       function createMainComposer() {
         if (composer) composer.dispose();
         if (bloomPass && bloomPass.dispose) bloomPass.dispose();
+        if (outputPass && outputPass.dispose) outputPass.dispose();
 
         const requestedSamples = antiAliasingMode === 'off' ? 0 : Number(antiAliasingMode);
         const supportedSamples = renderer.capabilities.isWebGL2
@@ -2610,7 +2612,8 @@
           .78
         );
         composer.addPass(bloomPass);
-        composer.addPass(new OutputPass());
+        outputPass = new OutputPass();
+        composer.addPass(outputPass);
         composerSamples = supportedSamples;
         resizeMainRenderTarget();
         return supportedSamples;
@@ -3179,6 +3182,7 @@
         if (audioContext && audioContext.state !== 'closed') audioContext.close().catch(() => {});
         if (composer) composer.dispose();
         if (bloomPass && bloomPass.dispose) bloomPass.dispose();
+        if (outputPass && outputPass.dispose) outputPass.dispose();
         rearMirrorTarget.dispose();
         if (nightEnvironmentTarget) nightEnvironmentTarget.dispose();
         if (pmremGenerator) pmremGenerator.dispose();
