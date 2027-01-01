@@ -1,0 +1,48 @@
+name: Deploy Dalniy Sever (dev)
+
+on:
+  push:
+    branches: [dev]
+    paths:
+      - 'index.html'
+      - 'vaz2105.glb'
+      - 'snowy_pine_tree.glb'
+      - '.github/workflows/deploy-pages.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: github-pages-dev
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Checkout dev
+        uses: actions/checkout@v4
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Prepare static game
+        run: |
+          mkdir -p dist
+          cp index.html vaz2105.glb snowy_pine_tree.glb dist/
+          touch dist/.nojekyll
+
+      - name: Upload game files
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: dist
+
+      - name: Publish game
+        id: deployment
+        uses: actions/deploy-pages@v4
