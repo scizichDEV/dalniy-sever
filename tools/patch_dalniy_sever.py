@@ -202,16 +202,16 @@ def patch_html(src,dst):
 
 """
     h=h[:a]+wiper_code+h[b:]
-    h=replace_one(h,"      const WIPER_MIN_ID = 196, WIPER_MAX_ID = 218;\\n","","remove old wiper id constants")
-    h=replace_one(h,"        const wiperCandidateRoots = new Set();\\n","","remove candidate set")
+    h=replace_one(h,"      const WIPER_MIN_ID = 196, WIPER_MAX_ID = 218;\n","","remove old wiper id constants")
+    h=replace_one(h,"        const wiperCandidateRoots = new Set();\n","","remove candidate set")
     block="""          if ((objectId !== null && objectId >= WIPER_MIN_ID && objectId <= WIPER_MAX_ID) ||
               /wiper|windshield.?wiper|dvornik|дворник|стеклоочист/i.test(semanticNames)) {
             wiperCandidateRoots.add(objectNode || obj);
           }
 """
     h=replace_one(h,block,"","remove old wiper heuristic")
-    h=replace_one(h,"        setupRearMirrors(allCarMeshes);\\n        setupWipers(Array.from(wiperCandidateRoots));",
-      "        setupRearMirrors(model);\\n        setupWipers(model);","use exact named pivots")
+    h=replace_one(h,"        setupRearMirrors(allCarMeshes);\n        setupWipers(Array.from(wiperCandidateRoots));",
+      "        setupRearMirrors(model);\n        setupWipers(model);","use exact named pivots")
     old="""        const wiperAxis = new THREE.Vector3(0, .93, .37).normalize();
         for (let i = 0; i < wiperPivots.length; i++) {
           const entry = wiperPivots[i];
