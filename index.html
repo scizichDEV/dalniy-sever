@@ -180,7 +180,7 @@
           <select id="fpsSelect"><option value="0">Без лимита</option><option value="60" selected>60 FPS</option><option value="30">30 FPS</option></select>
         </label>
         <label>СГЛАЖИВАНИЕ MSAA
-          <select id="antiAliasingSelect"><option value="off">Выкл</option><option value="4" selected>4x MSAA</option><option value="8">8x MSAA</option></select>
+          <select id="antiAliasingSelect"><option value="off">Выкл</option><option value="4">4x MSAA</option><option value="8" selected>8x MSAA</option></select>
         </label>
         <label class="wide"><input id="qualityToggle" type="checkbox" checked> Дальняя прорисовка и полная плотность метели</label>
       </div>
@@ -212,6 +212,10 @@
     import * as THREE from 'three';
     import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
     import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+    import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+    import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+    import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+    import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
     (() => {
       'use strict';
@@ -254,7 +258,7 @@
       // Renderer and winter-night scene.
       // ---------------------------------------------------------------------
       const canvas = $('game');
-      const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+      const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
       const MAX_ANISOTROPY = Math.min(16, renderer.capabilities.getMaxAnisotropy());
       renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
       renderer.setSize(window.innerWidth, window.innerHeight);
@@ -284,7 +288,7 @@
       const moon = new THREE.DirectionalLight(0xb9cce8, 0.52);
       moon.position.set(-75, 110, -55);
       moon.castShadow = true;
-      moon.shadow.mapSize.set(2048, 2048);
+      moon.shadow.mapSize.set(4096, 4096);
       moon.shadow.camera.left = -80;
       moon.shadow.camera.right = 80;
       moon.shadow.camera.top = 80;
@@ -830,6 +834,9 @@
       const clusterTexture = new THREE.CanvasTexture(clusterCanvas);
       clusterTexture.colorSpace = THREE.SRGBColorSpace;
       clusterTexture.anisotropy = MAX_ANISOTROPY;
+      let clusterSpeedNeedleKmh = 0;
+      let clusterRpmNeedle = 850;
+      let clusterLastDrawTime = performance.now();
       const clusterPanel = new THREE.Mesh(
         new THREE.PlaneGeometry(0.001, 0.001),
         new THREE.MeshBasicMaterial({ map: clusterTexture, toneMapped: false })
@@ -1197,6 +1204,12 @@
       }
       function drawClusterTexture() {
         const ctx = clusterCtx, W = 1024, H = 512;
+        const now = performance.now();
+        const frameDt = clamp((now - clusterLastDrawTime) / 1000, 0.001, 0.16);
+        clusterLastDrawTime = now;
+        const speedTarget = clamp(Math.abs(state.speed) * 3.6, 0, 180);
+        clusterSpeedNeedleKmh += (speedTarget - clusterSpeedNeedleKmh) * (1 - Math.exp(-frameDt * 8.5));
+        clusterRpmNeedle += (clamp(state.rpm, 0, 8000) - clusterRpmNeedle) * (1 - Math.exp(-frameDt * 10.5));
         let g = ctx.createLinearGradient(0, 0, 0, H);
         g.addColorStop(0, '#1c1f1e'); g.addColorStop(.5, '#0c0f0e'); g.addColorStop(1, '#151817');
         ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
@@ -1212,8 +1225,8 @@
         drawIndicator(512, 302, 15, '#e02a22', lampsOn && state.handbrake, '!');
         drawIndicator(534, 186, 15, '#e8a13c', lampsOn && state.rpm > 6200, '!');
         drawIndicator(594, 186, 15, '#35e065', lampsOn && blink, '►');
-        drawNeedle(292, 256, 190, Math.abs(state.speed) * 3.6 / 180);
-        drawNeedle(732, 256, 190, state.rpm / 8000);
+        drawNeedle(292, 256, 190, clusterSpeedNeedleKmh / 180);
+        drawNeedle(732, 256, 190, clusterRpmNeedle / 8000);
         ctx.fillStyle = '#070909'; ctx.fillRect(430, 402, 164, 42);
         ctx.strokeStyle = 'rgba(57,224,108,.4)'; ctx.lineWidth = 1.5;
         ctx.strokeRect(430, 402, 164, 42);
@@ -1224,30 +1237,74 @@
       }
 
       function setupClusterDisplay(clusterMeshes) {
-        if (!clusterMeshes.length) return;
+        if (!clusterMeshes.length) {
+          clusterPanel.visible = false;
+          console.warn('VAZ instrument cluster meshes were not found. HUD speed remains active.');
+          return;
+        }
         carChassis.updateMatrixWorld(true);
-        const box = new THREE.Box3();
-        for (const m of clusterMeshes) box.expandByObject(m);
-        if (box.isEmpty()) return;
-        const corners = [
-          new THREE.Vector3(box.min.x, box.min.y, box.min.z),
-          new THREE.Vector3(box.min.x, box.min.y, box.max.z),
-          new THREE.Vector3(box.min.x, box.max.y, box.min.z),
-          new THREE.Vector3(box.min.x, box.max.y, box.max.z),
-          new THREE.Vector3(box.max.x, box.min.y, box.min.z),
-          new THREE.Vector3(box.max.x, box.min.y, box.max.z),
-          new THREE.Vector3(box.max.x, box.max.y, box.min.z),
-          new THREE.Vector3(box.max.x, box.max.y, box.max.z)
-        ];
-        const lBox = new THREE.Box3();
-        for (const c of corners) lBox.expandByPoint(carChassis.worldToLocal(c));
+        const infos = clusterMeshes.map((mesh) => {
+          const box = localBoxOf(mesh);
+          const size = box.getSize(new THREE.Vector3());
+          const center = box.getCenter(new THREE.Vector3());
+          return { mesh, box, size, center, area: size.x * size.y };
+        }).filter((info) => !info.box.isEmpty() && info.size.x > .035 && info.size.y > .025);
+
+        if (!infos.length) {
+          clusterPanel.visible = false;
+          console.warn('VAZ instrument cluster meshes have empty bounds. HUD speed remains active.');
+          return;
+        }
+
+        const union = new THREE.Box3();
+        for (const info of infos) union.union(info.box);
+        const unionSize = union.getSize(new THREE.Vector3());
+        const faceCandidates = infos.filter((info) =>
+          info.size.x >= .16 && info.size.y >= .09 &&
+          info.size.z <= Math.max(.13, Math.min(info.size.x, info.size.y) * .48) &&
+          info.center.x > -1.05 && info.center.x < .38 &&
+          info.center.y > .58 && info.center.y < 1.5 &&
+          info.center.z > -1.65 && info.center.z < .22
+        );
+        faceCandidates.sort((a, b) => {
+          const score = (info) =>
+            Math.abs(info.center.x + .36) * .8 +
+            Math.abs(info.center.y - 1.0) * 1.2 +
+            Math.abs(info.center.z + .76) * .9 -
+            Math.min(info.area, .5) * .18;
+          return score(a) - score(b);
+        });
+
+        let lBox = union;
+        if (faceCandidates.length &&
+            (unionSize.x > 1.02 || unionSize.y > .58 ||
+             faceCandidates[0].area > unionSize.x * unionSize.y * .28)) {
+          lBox = faceCandidates[0].box.clone();
+        }
+
         const size = lBox.getSize(new THREE.Vector3());
         const center = lBox.getCenter(new THREE.Vector3());
+        const panelWidth = clamp(size.x * 1.015, .24, .92);
+        const panelHeight = clamp(size.y * 1.015, .14, .48);
+
         clusterPanel.geometry.dispose();
-        clusterPanel.geometry = new THREE.PlaneGeometry(Math.max(size.x, .08), Math.max(size.y, .04));
-        clusterPanel.position.set(center.x, center.y, lBox.max.z + .0025);
+        clusterPanel.geometry = new THREE.PlaneGeometry(panelWidth, panelHeight);
+        clusterPanel.position.set(center.x, center.y, lBox.max.z + .008);
         clusterPanel.rotation.set(-.18, 0, 0);
+        clusterPanel.renderOrder = 12;
+        clusterPanel.frustumCulled = false;
+        clusterPanel.material.side = THREE.DoubleSide;
+        clusterPanel.material.depthWrite = false;
+        clusterPanel.material.needsUpdate = true;
         clusterPanel.visible = true;
+
+        console.info(
+          'VAZ live instrument cluster attached:',
+          clusterMeshes.length,
+          'meshes; panel',
+          panelWidth.toFixed(3) + ' × ' + panelHeight.toFixed(3) + ' m',
+          faceCandidates.length ? '(planar face anchor available)' : '(group bounds fallback)'
+        );
       }
 
       function setupWipers(meshes) {
@@ -1469,19 +1526,27 @@
           }
           allCarMeshes.push({ mesh: obj, name: obj.name });
 
-          const match = /^Object_(\d+)$/.exec(obj.name);
-          if (match) {
-            const num = parseInt(match[1], 10);
-            if (num >= STEERING_MIN_ID && num <= STEERING_MAX_ID) {
+          let objectId = null;
+          let semanticNames = '';
+          for (let node = obj; node && node !== model; node = node.parent) {
+            semanticNames += ' ' + (node.name || '');
+            if (objectId === null) {
+              const idMatch = /^Object_(\d+)$/.exec(node.name || '');
+              if (idMatch) objectId = parseInt(idMatch[1], 10);
+            }
+          }
+          if ((objectId !== null && objectId >= 304 && objectId <= 318) ||
+              /speedometer|tachometer|instrument.?cluster|приборн|щиток/i.test(semanticNames)) {
+            clusterMeshes.push(obj);
+          }
+          if (objectId !== null) {
+            if (objectId >= STEERING_MIN_ID && objectId <= STEERING_MAX_ID) {
               steeringCandidates.push(obj);
               radioCandidates.push(obj);
-            } else if (num >= 246 && num <= 262) {
+            } else if (objectId >= 246 && objectId <= 262) {
               radioCandidates.push(obj);
             }
-            if (num >= 304 && num <= 318) {
-              clusterMeshes.push(obj);
-            }
-            if (num >= WIPER_MIN_ID && num <= WIPER_MAX_ID) {
+            if (objectId >= WIPER_MIN_ID && objectId <= WIPER_MAX_ID) {
               wiperCandidates.push(obj);
               rearMirrorCandidates.push(obj);
             }
@@ -2511,65 +2576,56 @@
         }
       }
 
-      // Selectable MSAA: render the world into a multisampled WebGLRenderTarget,
-      // then present its resolved texture on a fullscreen quad.
-      let antiAliasingMode = '4';
-      let mainRenderTarget = null;
-      let mainRenderTargetWidth = 0, mainRenderTargetHeight = 0, mainRenderTargetSamples = -1;
-      const presentScene = new THREE.Scene();
-      const presentCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
-      const presentMaterial = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false, depthTest: false, depthWrite: false });
-      const presentQuad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), presentMaterial);
-      presentQuad.frustumCulled = false;
-      presentScene.add(presentQuad);
-      presentCamera.position.z = 1;
+      // Main post-processing: high-sample MSAA for edges and restrained bloom for lamps,
+      // headlights and bright snow. This preset deliberately favors image quality.
+      let antiAliasingMode = '8';
+      let composer = null;
+      let bloomPass = null;
+      let composerSamples = 0;
 
-      function resizeMainRenderTarget() {
-        const drawingSize = renderer.getDrawingBufferSize(new THREE.Vector2());
-        const width = Math.max(1, Math.floor(drawingSize.x));
-        const height = Math.max(1, Math.floor(drawingSize.y));
+      function createMainComposer() {
+        if (composer) composer.dispose();
+        if (bloomPass && bloomPass.dispose) bloomPass.dispose();
+
         const requestedSamples = antiAliasingMode === 'off' ? 0 : Number(antiAliasingMode);
         const supportedSamples = renderer.capabilities.isWebGL2
           ? Math.min(requestedSamples, renderer.capabilities.maxSamples || requestedSamples)
           : 0;
-        if (!supportedSamples) {
-          if (mainRenderTarget) mainRenderTarget.dispose();
-          mainRenderTarget = null;
-          mainRenderTargetWidth = mainRenderTargetHeight = 0;
-          mainRenderTargetSamples = 0;
-          presentMaterial.map = null;
-          presentMaterial.needsUpdate = true;
-          return;
-        }
-        if (mainRenderTarget && width === mainRenderTargetWidth && height === mainRenderTargetHeight &&
-            supportedSamples === mainRenderTargetSamples) return;
-        if (mainRenderTarget) mainRenderTarget.dispose();
-        mainRenderTarget = new THREE.WebGLRenderTarget(width, height, {
-          minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter,
-          format: THREE.RGBAFormat, depthBuffer: true, stencilBuffer: false
+        const target = new THREE.WebGLRenderTarget(1, 1, {
+          minFilter: THREE.LinearFilter,
+          magFilter: THREE.LinearFilter,
+          format: THREE.RGBAFormat,
+          depthBuffer: true,
+          stencilBuffer: false
         });
-        mainRenderTarget.samples = supportedSamples;
-        mainRenderTarget.texture.colorSpace = THREE.SRGBColorSpace;
-        mainRenderTargetWidth = width;
-        mainRenderTargetHeight = height;
-        mainRenderTargetSamples = supportedSamples;
-        presentMaterial.map = mainRenderTarget.texture;
-        presentMaterial.needsUpdate = true;
+        target.samples = supportedSamples;
+        target.texture.colorSpace = THREE.SRGBColorSpace;
+
+        composer = new EffectComposer(renderer, target);
+        composer.addPass(new RenderPass(scene, camera));
+        bloomPass = new UnrealBloomPass(
+          new THREE.Vector2(window.innerWidth, window.innerHeight),
+          .52,
+          .48,
+          .78
+        );
+        composer.addPass(bloomPass);
+        composer.addPass(new OutputPass());
+        composerSamples = supportedSamples;
+        resizeMainRenderTarget();
+        return supportedSamples;
+      }
+
+      function resizeMainRenderTarget() {
+        if (!composer) return;
+        composer.setPixelRatio(renderer.getPixelRatio());
+        composer.setSize(window.innerWidth, window.innerHeight);
       }
 
       function renderMainScene() {
         renderRearMirrors();
-        if (!mainRenderTarget) {
-          renderer.setRenderTarget(null);
-          renderer.render(scene, camera);
-          return;
-        }
-        renderer.setRenderTarget(mainRenderTarget);
-        renderer.clear(true, true, true);
-        renderer.render(scene, camera);
-        renderer.setRenderTarget(null);
-        renderer.clear(true, true, true);
-        renderer.render(presentScene, presentCamera);
+        if (composer) composer.render();
+        else renderer.render(scene, camera);
       }
 
       function applyGraphicsSettings() {
@@ -2577,14 +2633,14 @@
         let pixelRatio;
         if (resolutionMode === '1920') pixelRatio = Math.min(1920 / width, 1080 / height);
         else if (resolutionMode === '1280') pixelRatio = Math.min(1280 / width, 720 / height);
-        else pixelRatio = Math.min(window.devicePixelRatio || 1, highQuality ? 1.45 : 1.15);
-        pixelRatio = clamp(pixelRatio, .5, 1.75);
+        else pixelRatio = Math.min(Math.max(window.devicePixelRatio || 1, 1.25), highQuality ? 2.25 : 1.15);
+        pixelRatio = clamp(pixelRatio, .5, 2.4);
         renderer.setPixelRatio(pixelRatio);
         renderer.setSize(width, height);
         camera.aspect = width / height;
-        camera.far = highQuality ? 110 : 90;
+        camera.far = highQuality ? 150 : 90;
         camera.updateProjectionMatrix();
-        if (scene.fog?.isFogExp2) scene.fog.density = highQuality ? .053 : .058;
+        if (scene.fog?.isFogExp2) scene.fog.density = highQuality ? .048 : .058;
         flakes.geometry.setDrawRange(0, highQuality ? FLAKE_COUNT : Math.floor(FLAKE_COUNT * .66));
         flakes.material.opacity = highQuality ? .42 : .36;
         nearFlakeGeometry.setDrawRange(0, highQuality ? NEAR_FLAKE_COUNT : Math.floor(NEAR_FLAKE_COUNT * .66));
@@ -3035,8 +3091,13 @@
       }
       $('resolutionSelect').addEventListener('change', (event) => { resolutionMode = event.target.value; applyGraphicsSettings(); toast(`РАЗРЕШЕНИЕ · ${event.target.selectedOptions[0].textContent}`); });
       $('fpsSelect').addEventListener('change', (event) => { fpsLimit = Number(event.target.value) || 0; lastRenderTimestamp = 0; toast(fpsLimit ? `ЛИМИТ · ${fpsLimit} FPS` : 'FPS · БЕЗ ЛИМИТА'); });
-      $('antiAliasingSelect').addEventListener('change', (event) => { antiAliasingMode = event.target.value; resizeMainRenderTarget(); const actual = mainRenderTarget ? `${mainRenderTarget.samples}x MSAA` : 'MSAA ВЫКЛ'; toast(`СГЛАЖИВАНИЕ · ${actual}`); });
+      $('antiAliasingSelect').addEventListener('change', (event) => {
+        antiAliasingMode = event.target.value;
+        const actualSamples = createMainComposer();
+        toast(`СГЛАЖИВАНИЕ · ${actualSamples ? actualSamples + 'x MSAA' : 'аппаратное сглаживание'}`);
+      });
       $('qualityToggle').addEventListener('change', (event) => { highQuality = !!event.target.checked; applyGraphicsSettings(); toast(highQuality ? 'ДАЛЬНОСТЬ И МЕТЕЛЬ · МАКСИМУМ' : 'ГРАФИКА · ЭКОНОМИЧНЫЙ РЕЖИМ'); });
+      createMainComposer();
       applyGraphicsSettings();
 
       // ---------------------------------------------------------------------
@@ -3116,7 +3177,8 @@
         audioElement.removeAttribute('src');
         audioElement.load();
         if (audioContext && audioContext.state !== 'closed') audioContext.close().catch(() => {});
-        if (mainRenderTarget) mainRenderTarget.dispose();
+        if (composer) composer.dispose();
+        if (bloomPass && bloomPass.dispose) bloomPass.dispose();
         rearMirrorTarget.dispose();
         if (nightEnvironmentTarget) nightEnvironmentTarget.dispose();
         if (pmremGenerator) pmremGenerator.dispose();
@@ -3129,7 +3191,6 @@
             }
           });
         }
-        presentQuad.geometry.dispose(); presentMaterial.dispose();
         nearFlakeGeometry.dispose();
         renderer.dispose();
       }, { once: true });
