@@ -3135,7 +3135,7 @@
       // ---------------------------------------------------------------------
       // Main loop.
       // ---------------------------------------------------------------------
-      let lastTime = performance.now(), radioAccumulator = 0;
+      let lastTime = performance.now(), radioAccumulator = 0, clusterAccumulator = 0;
       function animate(now) {
         requestAnimationFrame(animate);
         if (fpsLimit > 0 && lastRenderTimestamp && now - lastRenderTimestamp < (1000 / fpsLimit)) return;
@@ -3152,7 +3152,9 @@
           updateHud();
           updateEngineAudio();
           radioAccumulator += dt;
-          if (radioAccumulator > .055) { drawRadioDisplay(); drawClusterTexture(); radioAccumulator = 0; }
+          if (radioAccumulator > .055) { drawRadioDisplay(); radioAccumulator = 0; }
+          clusterAccumulator += dt;
+          if (clusterAccumulator >= 1 / 30) { drawClusterTexture(); clusterAccumulator = 0; }
         } else {
           const t = now * .00012;
           if (!state.paused && !state.crashed && !state.finished && !calibration) {
@@ -3165,7 +3167,9 @@
           updateSnow(dt);
           if (audioContext) updateEngineAudio();
           radioAccumulator += dt;
-          if (radioAccumulator > .08) { drawRadioDisplay(); drawClusterTexture(); radioAccumulator = 0; }
+          if (radioAccumulator > .08) { drawRadioDisplay(); radioAccumulator = 0; }
+          clusterAccumulator += dt;
+          if (clusterAccumulator >= 1 / 30) { drawClusterTexture(); clusterAccumulator = 0; }
         }
         updateNightEnvironment(dt);
         renderMainScene();
