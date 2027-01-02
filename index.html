@@ -168,6 +168,7 @@
         <button class="mode" data-mode="sprint"><strong>СПРИНТ · 2,5 КМ</strong><small>Один отрезок на время · держи темп</small></button>
         <button class="mode" data-mode="lap"><strong>1 КРУГ</strong><small>Полный круг по зимней лесной трассе</small></button>
       </div>
+      <button class="action" id="menuLeaderboard" type="button" style="width:100%;margin-top:10px;text-align:center">ГЛОБАЛЬНЫЙ РЕЙТИНГ</button>
       <div class="credits">Студия: NorthStudio · Проект: Dalniy Sever<br>VAZ-2105 by matthew0451 · модель автомобиля<br>Engine & exhaust reference: <a href="https://commons.wikimedia.org/wiki/File:Lada_2101_-_engine_and_exhaust_sound_(YouTube_yh69aBgYD30).opus" target="_blank" rel="noopener">Lada 2101 by Adrian _ (Adrijen)</a> · <a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener">CC BY 3.0</a><br>Snowy Norway Spruce (CC0 1.0) · Tevy; legacy pine by keatura (CC BY) fallback<br>W / ↑ — газ · A / D — руль · Space — ручник · C — вид сзади · P — калибровка</div>
     </div>
   </section>
@@ -3907,10 +3908,12 @@
       });
       $('pauseRestart').addEventListener('click', () => restartRun(state.mode));
       $('finishRestart').addEventListener('click', () => restartRun(state.mode));
-      $('finishLeaderboard').addEventListener('click', () => {
+      const openLeaderboard = () => {
         $('leaderboardOverlay').style.display = 'flex';
         loadLeaderboard();
-      });
+      };
+      $('finishLeaderboard').addEventListener('click', openLeaderboard);
+      $('menuLeaderboard').addEventListener('click', openLeaderboard);
       $('leaderboardRefresh').addEventListener('click', loadLeaderboard);
       $('leaderboardClose').addEventListener('click', () => { $('leaderboardOverlay').style.display = 'none'; });
       $('finishMenu').addEventListener('click', () => {
