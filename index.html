@@ -1044,7 +1044,7 @@
         const camera = new THREE.PerspectiveCamera(fov, 2, .06, 180);
         camera.rotation.order = 'YXZ';
         camera.position.copy(position);
-        camera.rotation.set(-.018, yaw, 0);
+        camera.rotation.set(label === 'interior' ? .012 : -.018, yaw, 0);
         carChassis.add(camera);
         const target = new THREE.WebGLRenderTarget(1024, 512, {
           minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter,
@@ -1209,6 +1209,10 @@
         if (!mirrorViews.length) return;
         const previousTarget = renderer.getRenderTarget();
         const visibility = rearMirrorMeshes.map((mesh) => mesh.visible);
+        const carModelVisible = loadedCarModel ? loadedCarModel.visible : true;
+        // The mirror cameras sit inside the cabin. Hide the car GLB while rendering their
+        // targets so the roof, rear seats and opaque rear-glass meshes cannot occlude the view.
+        if (loadedCarModel) loadedCarModel.visible = false;
         for (const mesh of rearMirrorMeshes) mesh.visible = false;
         try {
           for (const view of mirrorViews) {
@@ -1218,6 +1222,7 @@
           }
         } finally {
           rearMirrorMeshes.forEach((mesh, index) => { mesh.visible = visibility[index]; });
+          if (loadedCarModel) loadedCarModel.visible = carModelVisible;
           renderer.setRenderTarget(previousTarget);
         }
       }
