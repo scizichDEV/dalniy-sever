@@ -218,30 +218,29 @@ def patch_html(src,dst):
           const entry = wiperPivots[i];
           const pivot = entry.pivot;
           const sideDirection = entry.side < 0 ? 1 : -1;
-          const cycleDuration = wipersManual ? 1.18 : 1.62;
+          const cycleDuration = wipersManual ? 1.38 : 2.05;
           const cycle = ((wiperPhase / cycleDuration + (entry.index % 2) * 0.10) % 1 + 1) % 1;
-          const sweep = cycle < 0.43 ? (cycle / 0.43) : (1 - (cycle - 0.43) / 0.57);
-          const easedSweep = sweep * sweep * (3 - 2 * sweep);
-          const targetAngle = wipersActive ? easedSweep * .56 * sideDirection : 0;
+          const sweep = cycle < 0.43 ? (cycle / 0.43) : cycle < 0.50 ? 1 : cycle < 0.93 ? 1 - ((cycle - 0.50) / 0.43) : 0;
+          const easedSweep = sweep;
+          const targetAngle = wipersActive ? easedSweep * .64 * sideDirection : 0;
           const targetRotation = new THREE.Quaternion().setFromAxisAngle(wiperAxis, targetAngle);
-          pivot.quaternion.slerp(targetRotation, Math.min(1, dt * 15));
+          pivot.quaternion.copy(targetRotation);
         }
 """
     new="""        if (wipersActive) wiperPhase += dt;
         for (const entry of wiperPivots) {
           const pivot = entry.pivot;
           const sideDirection = entry.side < 0 ? 1 : -1;
-          const cycleDuration = wipersManual ? 1.18 : 1.62;
+          const cycleDuration = wipersManual ? 1.38 : 2.05;
           const cycle = ((wiperPhase / cycleDuration + (entry.index % 2) * 0.10) % 1 + 1) % 1;
-          const sweep = cycle < 0.43 ? (cycle / 0.43) : (1 - (cycle - 0.43) / 0.57);
-          const easedSweep = sweep * sweep * (3 - 2 * sweep);
-          const targetAngle = wipersActive ? easedSweep * .56 * sideDirection : 0;
+          const sweep = cycle < 0.43 ? (cycle / 0.43) : cycle < 0.50 ? 1 : cycle < 0.93 ? 1 - ((cycle - 0.50) / 0.43) : 0;
+          const targetAngle = wipersActive ? sweep * .64 * sideDirection : 0;
           const hingeRotation = new THREE.Quaternion().setFromAxisAngle(entry.axisLocal, targetAngle);
           const targetRotation = entry.restQuaternion.clone().multiply(hingeRotation);
-          pivot.quaternion.slerp(targetRotation, Math.min(1, dt * 15));
+          pivot.quaternion.copy(targetRotation);
         }
 """
-    h=replace_one(h,old,new,"smooth local-hinge sweep and return")
+    h=replace_one(h,old,new,"deterministic local-hinge motor cycle")
     Path(dst).write_text(h,encoding="utf-8")
     print("Patched game HTML:",dst,os.path.getsize(dst))
 
