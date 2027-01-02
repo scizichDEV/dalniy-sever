@@ -2178,7 +2178,7 @@
         const gx = Math.floor(position.x / TREE_CELL), gz = Math.floor(position.z / TREE_CELL);
         for (let x = gx - 1; x <= gx + 1; x++) {
           for (let z = gz - 1; z <= gz + 1; z++) {
-            const list = treeGrid.get(`${x},${z}`);
+            const list = treeGrid.get(String(gx + x) + ',' + String(gz + z));
             if (!list) continue;
             for (const tree of list) {
               const dx = position.x - tree.x, dz = position.z - tree.z;
@@ -2189,6 +2189,15 @@
         }
         return null;
       }
+      function findRoadsideCollision(position) {
+        for (const obstacle of roadsideColliders) {
+          const dx = position.x - obstacle.x, dz = position.z - obstacle.z;
+          const radius = obstacle.radius + .78;
+          if (dx * dx + dz * dz < radius * radius) return obstacle;
+        }
+        return null;
+      }
+
       function saveHistory() {
         const now = state.elapsed;
         if (now - lastHistoryAt < .24) return;
@@ -2388,12 +2397,24 @@
           state.slip = state.vel.x * rightAfterSnow.x + state.vel.y * rightAfterSnow.y;
         }
         const tree = state.collisionCooldown <= 0 ? findTreeCollision(state.pos) : null;
+        const roadsideObstacle = state.collisionCooldown <= 0 && !tree ? findRoadsideCollision(state.pos) : null;
         state.collisionCooldown = Math.max(0, state.collisionCooldown - dt);
         if (tree) {
           state.pos.copy(oldPosition);
           state.shake = 1.0;
           showCrash();
           return;
+        }
+        if (roadsideObstacle) {
+          state.pos.copy(oldPosition);
+          const impactSpeed = Math.hypot(state.vel.x, state.vel.y);
+          state.vel.multiplyScalar(-0.16);
+          const impactForward = forwardOf(state.heading), impactRight = rightOf(state.heading);
+          state.speed = state.vel.x * impactForward.x + state.vel.y * impactForward.y;
+          state.slip = state.vel.x * impactRight.x + state.vel.y * impactRight.y;
+          state.shake = .85;
+          state.collisionCooldown = .82;
+          if (impactSpeed > 8.2) { showCrash(); return; }
         }
 
         const accelLong = (vLong - (state._lastVLong || 0)) / Math.max(dt, .001);
@@ -3232,9 +3253,10 @@
       initNightEnvironment();
 
       function buildRallySigns() {
-        const poleMat = new THREE.MeshStandardMaterial({ color: 0x3c454b, metalness: .72, roughness: .42 });
-        const redMat = new THREE.MeshStandardMaterial({ color: 0xb51f20, emissive: 0x3b0808, emissiveIntensity: .32, roughness: .45, side: THREE.DoubleSide });
-        const whiteMat = new THREE.MeshStandardMaterial({ color: 0xf0f2ec, emissive: 0x454b4d, emissiveIntensity: .24, roughness: .38, side: THREE.DoubleSide });
+        const poleMat = new THREE.MeshStandardMaterial({ color: 0x303941, metalness: .62, roughness: .54 });
+        const baseMat = new THREE.MeshStandardMaterial({ color: 0x68716e, metalness: .28, roughness: .82 });
+        const redMat = new THREE.MeshStandardMaterial({ color: 0xb51f20, emissive: 0x210505, emissiveIntensity: .12, roughness: .66, side: THREE.DoubleSide });
+        const whiteMat = new THREE.MeshStandardMaterial({ color: 0xd9e0df, roughness: .78, side: THREE.DoubleSide });
         const triangle = new THREE.Shape(); triangle.moveTo(0, .43); triangle.lineTo(-.39, -.27); triangle.lineTo(.39, -.27); triangle.closePath();
         const inner = new THREE.Shape(); inner.moveTo(0, .31); inner.lineTo(-.29, -.19); inner.lineTo(.29, -.19); inner.closePath();
         const triangleGeo = new THREE.ShapeGeometry(triangle), innerGeo = new THREE.ShapeGeometry(inner);
@@ -3242,13 +3264,20 @@
         const alertCtx = alertCanvas.getContext('2d'); alertCtx.clearRect(0, 0, 128, 128);
         alertCtx.fillStyle = '#17191b'; alertCtx.font = 'bold 92px Arial'; alertCtx.textAlign = 'center'; alertCtx.textBaseline = 'middle'; alertCtx.fillText('!', 64, 67);
         const alertTexture = new THREE.CanvasTexture(alertCanvas); alertTexture.colorSpace = THREE.SRGBColorSpace;
-        const alertMat = new THREE.MeshBasicMaterial({ map: alertTexture, transparent: true, toneMapped: false, side: THREE.DoubleSide });
+        const alertMat = new THREE.MeshBasicMaterial({ map: alertTexture, transparent: true, toneMapped: true, side: THREE.DoubleSide });
         const chevronCanvas = document.createElement('canvas'); chevronCanvas.width = 256; chevronCanvas.height = 128;
-        const cctx = chevronCanvas.getContext('2d'); cctx.fillStyle = '#f3f4ef'; cctx.fillRect(0, 0, 256, 128);
-        for (let x = -128; x < 384; x += 64) { cctx.fillStyle = '#bd2527'; cctx.beginPath(); cctx.moveTo(x, 0); cctx.lineTo(x + 34, 0); cctx.lineTo(x + 98, 128); cctx.lineTo(x + 64, 128); cctx.closePath(); cctx.fill(); }
+        const cctx = chevronCanvas.getContext('2d'); cctx.fillStyle = '#d9e0df'; cctx.fillRect(0, 0, 256, 128);
+        for (let x = -128; x < 384; x += 64) {
+          cctx.fillStyle = '#b72b2d'; cctx.beginPath();
+          cctx.moveTo(x, 0); cctx.lineTo(x + 34, 0); cctx.lineTo(x + 98, 128); cctx.lineTo(x + 64, 128); cctx.closePath(); cctx.fill();
+        }
         const chevronTexture = new THREE.CanvasTexture(chevronCanvas); chevronTexture.colorSpace = THREE.SRGBColorSpace;
-        const chevronMat = new THREE.MeshStandardMaterial({ map: chevronTexture, emissive: 0x5b2522, emissiveMap: chevronTexture, emissiveIntensity: .48, roughness: .42, side: THREE.DoubleSide });
+        const chevronMat = new THREE.MeshStandardMaterial({ map: chevronTexture, color: 0xffffff, roughness: .72, side: THREE.DoubleSide });
+        const postGeometry = new THREE.CylinderGeometry(.032, .045, 2.05, 10);
+        const chevronPostGeometry = new THREE.CylinderGeometry(.032, .05, 1.15, 10);
+        const baseGeometry = new THREE.CylinderGeometry(.10, .13, .12, 10);
         let lastWarning = -1000;
+
         for (let i = 30; i < TRACK_SAMPLES; i += 18) {
           const before = trackTangents[(i - 22 + TRACK_SAMPLES) % TRACK_SAMPLES];
           const after = trackTangents[(i + 25) % TRACK_SAMPLES];
@@ -3263,25 +3292,40 @@
           const signX = p.x + nx * outerSide * signOffset, signZ = p.z + nz * outerSide * signOffset;
           const sign = new THREE.Group(); sign.position.set(signX, 0, signZ);
           sign.rotation.y = Math.atan2(-t.x, -t.z); scene.add(sign);
-          const post = new THREE.Mesh(new THREE.CylinderGeometry(.025, .036, 2.05, 8), poleMat); post.position.y = 1.025; post.castShadow = true; sign.add(post);
+          const post = new THREE.Mesh(postGeometry, poleMat);
+          post.position.y = 1.025; post.castShadow = true; sign.add(post);
+          const base = new THREE.Mesh(baseGeometry, baseMat);
+          base.position.y = .06; base.castShadow = true; sign.add(base);
           const board = new THREE.Group(); board.position.set(0, 2.05, 0); sign.add(board);
           const red = new THREE.Mesh(triangleGeo, redMat); board.add(red);
           const white = new THREE.Mesh(innerGeo, whiteMat); white.position.z = .003; board.add(white);
           const exclamation = new THREE.Mesh(new THREE.PlaneGeometry(.12, .23), alertMat); exclamation.position.set(0, -.015, .006); board.add(exclamation);
+          addRoadsideCollider(signX, signZ, .30, 'warning sign');
 
           for (let j = 0; j < 3; j++) {
             const ci = (i + 12 + j * 23) % TRACK_SAMPLES;
             const cp = trackPoints[ci], ct = trackTangents[ci], cnx = -ct.z, cnz = ct.x;
             const cd = halfRoadAt(ci) + BANK_WIDTH + 1.45;
+            const cx = cp.x + cnx * outerSide * cd, cz = cp.z + cnz * outerSide * cd;
             const chevron = new THREE.Group();
-            chevron.position.set(cp.x + cnx * outerSide * cd, .92, cp.z + cnz * outerSide * cd);
+            chevron.position.set(cx, 0, cz);
             chevron.rotation.y = Math.atan2(-ct.x, -ct.z);
             scene.add(chevron);
-            const boardMesh = new THREE.Mesh(new THREE.BoxGeometry(1.22, .62, .065), poleMat); chevron.add(boardMesh);
-            const face = new THREE.Mesh(new THREE.PlaneGeometry(1.15, .55), chevronMat); face.position.z = .038; chevron.add(face);
+            const boardMesh = new THREE.Mesh(new THREE.BoxGeometry(1.22, .62, .065), poleMat);
+            boardMesh.position.y = 1.16; boardMesh.castShadow = true; boardMesh.receiveShadow = true; chevron.add(boardMesh);
+            const face = new THREE.Mesh(new THREE.PlaneGeometry(1.15, .55), chevronMat);
+            face.position.set(0, 1.16, .038); chevron.add(face);
+            for (const x of [-.43, .43]) {
+              const support = new THREE.Mesh(chevronPostGeometry, poleMat);
+              support.position.set(x, .575, 0); support.castShadow = true; chevron.add(support);
+              const foot = new THREE.Mesh(baseGeometry, baseMat);
+              foot.position.set(x, .06, 0); chevron.add(foot);
+            }
+            addRoadsideCollider(cx, cz, .66, 'chevron supports');
           }
         }
       }
+
       buildRallySigns();
 
       // ---------------------------------------------------------------------
