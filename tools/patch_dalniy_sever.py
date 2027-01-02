@@ -122,7 +122,8 @@ def replace_one(s,a,b,label):
 
 def patch_html(src,dst):
     h=Path(src).read_text(encoding="utf-8")
-    a=h.index("      function setupRearMirrors(meshEntries) {"); b=h.index("      function renderRearMirrors() {",a)
+    a=h.index("      function setupRearMirrors(meshEntries) {")
+    b=h.index("      function renderRearMirrors() {",a)
     mirror_code = """      function setupRearMirrors(model) {
         carChassis.updateMatrixWorld(true);
         const getMirrorInfo = (mesh) => {
@@ -177,8 +178,6 @@ def patch_html(src,dst):
         const interiorInfo = getMirrorInfo(model.getObjectByName('MirrorGlass_Interior'));
         let interior = null;
         if (interiorInfo) {
-          // The cabin mirror is a flat pane: place the reflection camera on the driver side,
-          // looking through the rear window. Do not use the imported face normal for yaw.
           const cameraPosition = interiorInfo.center.clone().add(new THREE.Vector3(0, 0, .12));
           const view = createMirrorView(cameraPosition, Math.PI, 'interior', 96);
           applyRearMirrorTexture(interiorInfo.mesh, view);
@@ -206,7 +205,11 @@ def patch_html(src,dst):
           'views; named GLB glass:', [interior,left,right].filter(Boolean).length, '/ 3');
       }
 
-"""      function setupWipers(model) {
+"""
+    h=h[:a]+mirror_code+h[b:]
+    a=h.index("      function setupWipers(candidateNodes) {")
+    b=h.index("      function bindSteeringMeshGroup(",a)
+    wiper_code = """      function setupWipers(model) {
         wiperPivots.length = 0;
         const definitions = [
           { name: 'WiperPivot_Driver', side: -1, index: 0 },
