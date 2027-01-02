@@ -80,6 +80,34 @@
     .settings-grid select { width:100%; padding:9px; color:#e4f5ff; background:#081722; border:1px solid #33566d; border-radius:2px; }
     .settings-grid .wide { grid-column:1/-1; display:flex; flex-direction:row; align-items:center; gap:10px; line-height:1.45; }
     .settings-grid input[type=checkbox] { accent-color:#76cce9; width:16px; height:16px; }
+    #deviceChoice { z-index:60; }
+    #deviceChoice .card { width:min(520px,calc(100vw - 28px)); text-align:center; }
+    #deviceChoice .device-options { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:20px; }
+    #deviceChoice .device-option { min-height:94px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px; text-align:center; }
+    #deviceChoice .device-option span { font-size:25px; }
+    #mobileControls { position:fixed; inset:0; z-index:18; display:none; pointer-events:none; touch-action:none; }
+    #mobileControls button { position:absolute; pointer-events:auto; touch-action:none; -webkit-user-select:none; user-select:none; -webkit-tap-highlight-color:transparent; display:flex; align-items:center; justify-content:center; color:#e8f7ff; background:rgba(5,18,29,.62); border:1px solid rgba(151,215,243,.48); box-shadow:0 5px 22px #0008,inset 0 1px #ffffff18; backdrop-filter:blur(5px); }
+    #mobileControls button:active,#mobileControls button.pressed { background:rgba(35,104,137,.78); border-color:#b8eaff; }
+    #mobilePause { top:max(14px,env(safe-area-inset-top)); right:max(14px,env(safe-area-inset-right)); width:52px; height:52px; border-radius:50%; font-size:21px; }
+    .mobile-steering { bottom:max(22px,calc(env(safe-area-inset-bottom) + 14px)); width:62px; height:66px; border-radius:15px; font-size:30px; }
+    #mobileLeft { left:max(16px,env(safe-area-inset-left)); }
+    #mobileRight { left:calc(max(16px,env(safe-area-inset-left)) + 72px); }
+    .mobile-pedal { bottom:max(22px,calc(env(safe-area-inset-bottom) + 14px)); width:76px; height:92px; border-radius:15px; flex-direction:column; gap:4px; font-size:25px; }
+    .mobile-pedal small { font-size:9px; letter-spacing:.12em; }
+    #mobileBrake { right:calc(max(16px,env(safe-area-inset-right)) + 86px); }
+    #mobileGas { right:max(16px,env(safe-area-inset-right)); }
+    @media(max-width:600px) {
+      #deviceChoice .card { padding:22px 18px; }
+      #deviceChoice .device-options { grid-template-columns:1fr; }
+      #hudBrand { top:76px; }
+      #rally { top:12px; }
+      #speedBlock { bottom:126px; }
+      #distance { bottom:126px; }
+      #controlsHint { top:122px; }
+      #helpButton { top:48px; }
+      #radioButton { top:88px; }
+      #uploadWrap { top:10px; right:74px; }
+    }
     #radioOverlay { z-index:42; }
     #radioOverlay .card { width:min(820px,calc(100vw - 30px)); max-height:calc(100vh - 26px); overflow:auto; }
     .radio-head { display:flex; align-items:center; justify-content:space-between; gap:12px; }
@@ -103,7 +131,18 @@
   <canvas id="game"></canvas>
   <div id="loadingNote">DALNIY SEVER · NORTHSTUDIO · ЗАГРУЗКА МОДЕЛЕЙ</div>
 
-  <section id="menu" class="screen">
+  <section id="deviceChoice" class="overlay">
+    <div class="card">
+      <div class="eyebrow">NorthStudio · настройка управления</div>
+      <h2>На чём играем?</h2>
+      <p>Выбери устройство. Для телефона появятся сенсорные кнопки управления.</p>
+      <div class="device-options">
+        <button class="action device-option" id="choosePhone" type="button"><span>📱</span><strong>ТЕЛЕФОН</strong><small>Сенсорное управление</small></button>
+        <button class="action device-option" id="chooseComputer" type="button"><span>⌨️</span><strong>КОМПЬЮТЕР</strong><small>Клавиатура и мышь</small></button>
+      </div>
+    </div>
+  </section>
+  <section id="menu" class="screen" style="display:none">
     <div class="card">
       <div class="eyebrow">Северный лес · зимнее ралли</div>
       <h1>DALNIY SEVER</h1>
@@ -131,6 +170,13 @@
     <div id="distance">ДИСТАНЦИЯ<strong id="distanceValue">0 / ∞</strong><span id="timerValue">00:00.00</span></div>
   </div>
 
+  <div id="mobileControls" aria-label="Сенсорное управление">
+    <button id="mobilePause" type="button" aria-label="Пауза">Ⅱ</button>
+    <button id="mobileLeft" class="mobile-steering" type="button" aria-label="Повернуть влево">‹</button>
+    <button id="mobileRight" class="mobile-steering" type="button" aria-label="Повернуть вправо">›</button>
+    <button id="mobileBrake" class="mobile-pedal" type="button" aria-label="Тормоз">■<small>ТОРМОЗ</small></button>
+    <button id="mobileGas" class="mobile-pedal" type="button" aria-label="Газ">▲<small>ГАЗ</small></button>
+  </div>
   <div id="uploadWrap"><label id="uploadLabel" for="mp3">♫ ДОБАВИТЬ MP3</label><input id="mp3" type="file" accept="audio/*" multiple></div>
   <button id="helpButton" type="button">[H] ПОМОЩЬ</button>
   <button id="radioButton" type="button">♫ PIONEER · [O]</button>
@@ -667,6 +713,8 @@
         collisionCooldown: 0
       };
       const keys = Object.create(null);
+      let inputDevice = 'computer';
+      let mobileControlsActive = false;
       const cameraOffset = new THREE.Vector3(-0.36, 1.150, -0.14); // 6 cm rearward for a wider cockpit view
       let calibration = false;
       let mouseDown = false, mouseX = 0, mouseY = 0;
@@ -2374,6 +2422,7 @@
         carRoot.position.copy(state.pos); carRoot.rotation.y = state.heading;
         $('menu').style.display = 'none'; $('crashOverlay').style.display = 'none'; $('pauseOverlay').style.display = 'none'; $('finishOverlay').style.display = 'none';
         $('hud').style.display = 'block'; $('uploadWrap').style.display = 'block'; $('helpButton').style.display = 'block'; $('radioButton').style.display = 'block'; $('controlsHint').style.display = 'none';
+        $('mobileControls').style.display = mobileControlsActive ? 'block' : 'none';
         ensureAudio();
         if (audioContext?.state === 'suspended') audioContext.resume();
       }
@@ -3546,6 +3595,42 @@
           calibKeyRepeatTimer = 0.06;
         }
       }
+      function togglePause() {
+        if (state.crashed || state.finished) return;
+        if (state.running) {
+          state.running = false; state.paused = true;
+          $('pauseOverlay').style.display = 'flex';
+          $('mobileControls').style.display = 'none';
+        } else if (state.paused) {
+          state.running = true; state.paused = false;
+          $('pauseOverlay').style.display = 'none';
+          $('mobileControls').style.display = mobileControlsActive ? 'block' : 'none';
+        }
+      }
+      function bindMobileHold(id, code) {
+        const button = $(id);
+        const release = (event) => {
+          keys[code] = false;
+          button.classList.remove('pressed');
+          if (event && button.hasPointerCapture?.(event.pointerId)) button.releasePointerCapture(event.pointerId);
+        };
+        button.addEventListener('pointerdown', (event) => {
+          if (!mobileControlsActive || !state.running || state.paused) return;
+          event.preventDefault();
+          keys[code] = true;
+          button.classList.add('pressed');
+          try { button.setPointerCapture(event.pointerId); } catch (_) {}
+        });
+        button.addEventListener('pointerup', release);
+        button.addEventListener('pointercancel', release);
+        button.addEventListener('lostpointercapture', () => release());
+        button.addEventListener('contextmenu', (event) => event.preventDefault());
+      }
+      bindMobileHold('mobileLeft', 'ArrowLeft');
+      bindMobileHold('mobileRight', 'ArrowRight');
+      bindMobileHold('mobileGas', 'ArrowUp');
+      bindMobileHold('mobileBrake', 'ArrowDown');
+      $('mobilePause').addEventListener('click', togglePause);
       window.addEventListener('keydown', (event) => {
         keys[event.code] = true;
         if (event.code === 'Space') keys.Handbrake = true;
@@ -3572,9 +3657,7 @@
         if (event.code === 'KeyH' && state.running) { $('controlsHint').style.display = $('controlsHint').style.display === 'block' ? 'none' : 'block'; return; }
         if (event.code === 'Escape') {
           if ($('radioOverlay').style.display === 'flex') { closeRadioMenu(); return; }
-          if (state.crashed || state.finished) return;
-          if (state.running) { state.running = false; state.paused = true; $('pauseOverlay').style.display = 'flex'; }
-          else if (state.paused) { state.running = true; state.paused = false; $('pauseOverlay').style.display = 'none'; }
+          togglePause();
           return;
         }
         if (event.code === 'KeyC' && state.running && !event.repeat) thirdPerson = !thirdPerson;
@@ -3601,7 +3684,11 @@
         targetLookPitch = clamp(targetLookPitch - dy * .0035, -.36, .36);
       });
       window.addEventListener('mouseup', () => { mouseDown = false; targetLookYaw = 0; targetLookPitch = 0; });
-      window.addEventListener('blur', () => { for (const key of Object.keys(keys)) keys[key] = false; keys.Handbrake = false; mouseDown = false; });
+      window.addEventListener('blur', () => {
+        for (const key of Object.keys(keys)) keys[key] = false;
+        keys.Handbrake = false; mouseDown = false;
+        document.querySelectorAll('#mobileControls button').forEach((button) => button.classList.remove('pressed'));
+      });
 
       $('btnTargetCam').addEventListener('click', () => {
         $('btnTargetCam').classList.add('active');
@@ -3623,6 +3710,14 @@
       // ---------------------------------------------------------------------
       // UI actions.
       // ---------------------------------------------------------------------
+      $('choosePhone').addEventListener('click', () => {
+        inputDevice = 'phone'; mobileControlsActive = true;
+        $('deviceChoice').style.display = 'none'; $('menu').style.display = 'flex';
+      });
+      $('chooseComputer').addEventListener('click', () => {
+        inputDevice = 'computer'; mobileControlsActive = false;
+        $('deviceChoice').style.display = 'none'; $('menu').style.display = 'flex';
+      });
       try { $('nick').value = localStorage.getItem('northstudio_nick') || ''; } catch (_) { $('nick').value = ''; }
       document.querySelectorAll('.mode').forEach((button) => {
         button.addEventListener('click', () => {
@@ -3634,11 +3729,14 @@
       });
       $('crashRestart').addEventListener('click', () => restartRun(state.mode));
       $('crashReplay').addEventListener('click', repeatCorner);
-      $('resumeBtn').addEventListener('click', () => { state.running = true; state.paused = false; $('pauseOverlay').style.display = 'none'; });
+      $('resumeBtn').addEventListener('click', () => {
+        state.running = true; state.paused = false; $('pauseOverlay').style.display = 'none';
+        $('mobileControls').style.display = mobileControlsActive ? 'block' : 'none';
+      });
       $('pauseRestart').addEventListener('click', () => restartRun(state.mode));
       $('finishRestart').addEventListener('click', () => restartRun(state.mode));
       $('finishMenu').addEventListener('click', () => {
-        $('finishOverlay').style.display = 'none'; $('hud').style.display = 'none'; $('uploadWrap').style.display = 'none'; $('helpButton').style.display = 'none'; $('radioButton').style.display = 'none'; $('controlsHint').style.display = 'none'; closeRadioMenu(); $('menu').style.display = 'flex';
+        $('finishOverlay').style.display = 'none'; $('hud').style.display = 'none'; $('uploadWrap').style.display = 'none'; $('helpButton').style.display = 'none'; $('radioButton').style.display = 'none'; $('controlsHint').style.display = 'none'; $('mobileControls').style.display = 'none'; closeRadioMenu(); $('menu').style.display = 'flex';
       });
       $('helpButton').addEventListener('click', () => { $('controlsHint').style.display = $('controlsHint').style.display === 'block' ? 'none' : 'block'; });
       $('mp3').addEventListener('change', (event) => { ensureAudio(); onMusicFilesSelected(event); });
