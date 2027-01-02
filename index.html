@@ -265,7 +265,7 @@
       renderer.setSize(window.innerWidth, window.innerHeight);
       renderer.outputColorSpace = THREE.SRGBColorSpace;
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      renderer.toneMappingExposure = 0.88;
+      renderer.toneMappingExposure = 0.62;
       renderer.info.autoReset = true;
       renderer.shadowMap.enabled = true;
       renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -278,6 +278,8 @@
       const scene = new THREE.Scene();
       const nightColor = new THREE.Color(0x0d1622);
       scene.background = nightColor;
+      scene.backgroundIntensity = 0.18;
+      scene.environmentIntensity = 0.42;
       scene.fog = new THREE.FogExp2(new THREE.Color(0x0d1622), 0.053);
 
       const camera = new THREE.PerspectiveCamera(77, window.innerWidth / window.innerHeight, 0.04, 420);
@@ -285,8 +287,8 @@
       camera.updateProjectionMatrix();
       scene.add(camera);
 
-      scene.add(new THREE.HemisphereLight(0x7894b2, 0x080d15, 0.38));
-      const moon = new THREE.DirectionalLight(0x9fb7d8, 0.34);
+      scene.add(new THREE.HemisphereLight(0x647b96, 0x070b11, 0.15));
+      const moon = new THREE.DirectionalLight(0x8fa5c4, 0.18);
       moon.position.set(-75, 110, -55);
       moon.castShadow = true;
       moon.shadow.mapSize.set(4096, 4096);
@@ -298,7 +300,7 @@
       moon.shadow.camera.far = 240;
       moon.shadow.bias = -0.0002;
       scene.add(moon);
-      scene.add(new THREE.AmbientLight(0x121b27, 0.14));
+      scene.add(new THREE.AmbientLight(0x0d1520, 0.06));
 
       const groundMaterial = new THREE.MeshStandardMaterial({ color: 0x7b8d9e, roughness: 0.97, metalness: 0.0 });
       const ground = new THREE.Mesh(new THREE.PlaneGeometry(1800, 1800), groundMaterial);
@@ -879,10 +881,10 @@
       carChassis.add(makeFallbackCar());
 
       const headlightSpots = [];
-      const headlightBeamMaterial = new THREE.MeshBasicMaterial({ color: 0xd8e8ff, transparent: true, opacity: .05, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: true });
+      const headlightBeamMaterial = new THREE.MeshBasicMaterial({ color: 0xc8d9ef, transparent: true, opacity: .018, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: true });
       const headlightBeamGeometry = new THREE.ConeGeometry(3.35, 38, 24, 1, true);
       for (const x of [-.43, .43]) {
-        const spot = new THREE.SpotLight(0xffedcf, 340, 108, Math.PI / 5.2, .66, 1.32);
+        const spot = new THREE.SpotLight(0xffe7c7, 115, 88, Math.PI / 6.2, .78, 1.65);
         spot.position.set(x, .72, -1.92);
         spot.target.position.set(x * 1.15, .28, -42);
         carChassis.add(spot); carChassis.add(spot.target);
@@ -892,12 +894,12 @@
         beamMesh.position.set(x, .54, -20.2);
         beamMesh.renderOrder = 1;
         carChassis.add(beamMesh);
-        const glow = new THREE.PointLight(0xffe6bb, 3.8, 5.5, 2);
+        const glow = new THREE.PointLight(0xffe6bb, 0.55, 4.2, 2);
         glow.position.copy(spot.position); carChassis.add(glow);
       }
-      const cabinLight = new THREE.PointLight(0xffc987, 0.20, 3.2, 2);
+      const cabinLight = new THREE.PointLight(0xffc987, 0.04, 2.8, 2);
       cabinLight.position.set(0, 1.58, .12); carChassis.add(cabinLight);
-      const dashLight = new THREE.PointLight(0x5dff8c, 0.48, 1.65, 2);
+      const dashLight = new THREE.PointLight(0x86b892, 0.16, 1.25, 2);
       dashLight.position.set(-.34, .96, -.66); carChassis.add(dashLight);
 
       // Pioneer CanvasTexture is applied directly to the selected stock radio material.
@@ -917,7 +919,7 @@
       let clusterLastDrawTime = performance.now();
       const clusterPanel = new THREE.Mesh(
         new THREE.PlaneGeometry(0.001, 0.001),
-        new THREE.MeshBasicMaterial({ map: clusterTexture, toneMapped: false })
+        new THREE.MeshBasicMaterial({ map: clusterTexture, toneMapped: true, color: 0xb7c4b7 })
       );
       clusterPanel.name = 'VAZ2105LiveCluster';
       clusterPanel.visible = false;
@@ -1267,7 +1269,7 @@
         applyPioneerToRadioMesh(bestMesh);
       }
 
-      const CLUSTER_GREEN = '#39e06c';
+      const CLUSTER_GREEN = '#a6c3a8';
       function clusterPolar(cx, cy, r, deg) {
         const a = deg * Math.PI / 180;
         return [cx + r * Math.cos(a), cy + r * Math.sin(a)];
@@ -1281,7 +1283,7 @@
         g.addColorStop(0, '#101312'); g.addColorStop(1, '#050707');
         ctx.fillStyle = g; ctx.beginPath(); ctx.arc(cx, cy, r * .88, 0, Math.PI * 2); ctx.fill();
         g = ctx.createRadialGradient(cx, cy, 0, cx, cy, r * .86);
-        g.addColorStop(0, 'rgba(45,220,110,0.13)'); g.addColorStop(.7, 'rgba(45,220,110,0.05)'); g.addColorStop(1, 'rgba(45,220,110,0)');
+        g.addColorStop(0, 'rgba(132,178,139,0.045)'); g.addColorStop(.7, 'rgba(132,178,139,0.018)'); g.addColorStop(1, 'rgba(132,178,139,0)');
         ctx.fillStyle = g; ctx.beginPath(); ctx.arc(cx, cy, r * .86, 0, Math.PI * 2); ctx.fill();
         const a0 = 135, a1 = 405;
         if (redFrom !== null && redFrom < maxValue) {
@@ -1296,41 +1298,47 @@
           const ang = a0 + (a1 - a0) * (v / maxValue);
           const [x1, y1] = clusterPolar(cx, cy, r * .80, ang);
           const [x2, y2] = clusterPolar(cx, cy, major ? r * .66 : r * .735, ang);
-          ctx.strokeStyle = CLUSTER_GREEN;
-          ctx.globalAlpha = major ? .95 : .5;
+          ctx.strokeStyle = major ? '#d7dfd4' : CLUSTER_GREEN;
+          ctx.globalAlpha = major ? .92 : .54;
           ctx.lineWidth = major ? 4 : 2;
           ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
           ctx.globalAlpha = 1;
           if (major) {
             const [tx, ty] = clusterPolar(cx, cy, r * .52, ang);
-            ctx.fillStyle = CLUSTER_GREEN; ctx.globalAlpha = .92;
+            ctx.fillStyle = '#e2e8dc'; ctx.globalAlpha = .94;
             ctx.font = `bold ${Math.round(r * .17)}px Arial`;
             ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
             ctx.fillText(String(v), tx, ty);
             ctx.globalAlpha = 1;
           }
         }
-        ctx.fillStyle = 'rgba(57,224,108,.8)';
+        ctx.fillStyle = 'rgba(190,210,192,.76)';
         ctx.font = `${Math.round(r * .115)}px Arial`;
         ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
         ctx.fillText(label, cx, cy + r * .44);
       }
-      function drawNeedle(cx, cy, r, norm) {
+      function drawNeedle(cx, cy, r, norm, colour = '#e65b4d') {
         const ctx = clusterCtx;
         const ang = (135 + 270 * clamp(norm, 0, 1)) * Math.PI / 180;
-        const len = r * .72, tail = r * .16;
+        const len = r * .76, tail = r * .12;
         ctx.save();
-        ctx.shadowColor = 'rgba(255,40,30,.85)'; ctx.shadowBlur = 14;
-        ctx.strokeStyle = '#e8231d'; ctx.lineWidth = Math.max(4, r * .035); ctx.lineCap = 'round';
+        ctx.shadowColor = 'rgba(0,0,0,.75)'; ctx.shadowBlur = 3; ctx.shadowOffsetX = 1; ctx.shadowOffsetY = 1;
+        ctx.strokeStyle = '#242522'; ctx.lineWidth = Math.max(7, r * .040); ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(cx - Math.cos(ang) * tail, cy - Math.sin(ang) * tail);
+        ctx.lineTo(cx + Math.cos(ang) * len, cy + Math.sin(ang) * len);
+        ctx.stroke();
+        ctx.shadowBlur = 0; ctx.shadowOffsetX = 0; ctx.shadowOffsetY = 0;
+        ctx.strokeStyle = colour; ctx.lineWidth = Math.max(3.5, r * .019);
         ctx.beginPath();
         ctx.moveTo(cx - Math.cos(ang) * tail, cy - Math.sin(ang) * tail);
         ctx.lineTo(cx + Math.cos(ang) * len, cy + Math.sin(ang) * len);
         ctx.stroke();
         ctx.restore();
         const g = ctx.createRadialGradient(cx, cy, 1, cx, cy, r * .11);
-        g.addColorStop(0, '#d7dbd6'); g.addColorStop(.6, '#6b716d'); g.addColorStop(1, '#222526');
+        g.addColorStop(0, '#e5e4d8'); g.addColorStop(.55, '#a5a89e'); g.addColorStop(1, '#262a28');
         ctx.fillStyle = g; ctx.beginPath(); ctx.arc(cx, cy, r * .105, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = '#c81e17'; ctx.beginPath(); ctx.arc(cx, cy, r * .04, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#d9d5c7'; ctx.beginPath(); ctx.arc(cx, cy, r * .035, 0, Math.PI * 2); ctx.fill();
       }
       function drawIndicator(x, y, r, color, active, glyph) {
         const ctx = clusterCtx;
@@ -1376,8 +1384,9 @@
         ctx.fillStyle = 'rgba(0,0,0,.4)';
         ctx.beginPath(); ctx.arc(292, 262, 210, 0, Math.PI * 2); ctx.fill();
         ctx.beginPath(); ctx.arc(732, 262, 210, 0, Math.PI * 2); ctx.fill();
-        drawGauge(292, 256, 190, 180, 20, 10, 'км/ч', null);
-        drawGauge(732, 256, 190, 8000, 1000, 500, 'об/мин', 6000);
+        // Factory VAZ-2105 layout: tachometer on the left, 0–160 km/h speedometer on the right.
+        drawGauge(292, 256, 190, 8000, 1000, 500, 'об/мин', 6000);
+        drawGauge(732, 256, 190, 160, 20, 10, 'км/ч', null);
         const lampsOn = state.running && !state.crashed;
         const blink = Math.sin(state.elapsed * 6.5) > 0;
         drawIndicator(430, 186, 15, '#35e065', lampsOn && blink, '◄');
@@ -1385,8 +1394,13 @@
         drawIndicator(512, 302, 15, '#e02a22', lampsOn && state.handbrake, '!');
         drawIndicator(534, 186, 15, '#e8a13c', lampsOn && state.rpm > 6200, '!');
         drawIndicator(594, 186, 15, '#35e065', lampsOn && blink, '►');
-        drawNeedle(292, 256, 190, clusterSpeedNeedleKmh / 180);
-        drawNeedle(732, 256, 190, clusterRpmNeedle / 8000);
+        drawNeedle(292, 256, 190, clusterRpmNeedle / 8000, '#d9a85e');
+        drawNeedle(732, 256, 190, clusterSpeedNeedleKmh / 160, '#e35a4d');
+        ctx.fillStyle = 'rgba(3,7,6,.92)'; ctx.fillRect(680, 384, 104, 38);
+        ctx.strokeStyle = 'rgba(175,196,176,.55)'; ctx.lineWidth = 1.4; ctx.strokeRect(680, 384, 104, 38);
+        ctx.fillStyle = '#e0e6dc'; ctx.font = 'bold 26px monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(String(Math.round(clusterSpeedNeedleKmh)).padStart(3, '0'), 732, 400);
+        ctx.font = '10px Arial'; ctx.fillStyle = '#9eae9f'; ctx.fillText('КМ/Ч', 732, 415);
         ctx.fillStyle = '#070909'; ctx.fillRect(430, 402, 164, 42);
         ctx.strokeStyle = 'rgba(57,224,108,.4)'; ctx.lineWidth = 1.5;
         ctx.strokeRect(430, 402, 164, 42);
@@ -1455,6 +1469,8 @@
         clusterPanel.renderOrder = 90;
         clusterPanel.frustumCulled = false;
         clusterPanel.material.side = THREE.DoubleSide;
+        clusterPanel.material.toneMapped = true;
+        clusterPanel.material.color.setHex(0xb7c4b7);
         clusterPanel.material.depthTest = false;
         clusterPanel.material.depthWrite = false;
         clusterPanel.material.needsUpdate = true;
@@ -1808,13 +1824,7 @@
       let tireNoiseGain = null, windNoiseGain = null, musicAnalyser = null, musicSource = null;
       let musicEqLow = null, musicEqMid = null, musicEqHigh = null;
       let audioElement = new Audio(); audioElement.volume = .64;
-      // Recorded Lada engine/exhaust reference (not an exact 2105 recording); CC BY 3.0, attribution shown in menu.
-      const engineSampleElement = new Audio();
-      engineSampleElement.src = 'https://upload.wikimedia.org/wikipedia/commons/d/dd/Lada_2101_-_engine_and_exhaust_sound_%28YouTube_yh69aBgYD30%29.opus';
-      engineSampleElement.loop = true;
-      engineSampleElement.preload = 'auto';
-      engineSampleElement.volume = 0.58;
-      engineSampleElement.addEventListener('error', () => console.warn('Recorded Lada engine sample could not be loaded; check network access to Wikimedia Commons.'));
+      // Engine sound uses a four-cylinder, four-stroke firing pulse train; pitch follows live RPM.
       let playlist = [], currentTrack = 0, currentTrackName = '', musicTime = 0, musicDuration = 0;
       let analyserData = null;
       function createNoiseBuffer(context, duration = 2) {
@@ -1826,20 +1836,26 @@
       function ensureAudio() {
         if (audioContext) {
           if (audioContext.state === 'suspended') audioContext.resume();
-          if (engineSampleElement.paused) engineSampleElement.play().catch((error) => console.warn('Lada engine sample playback was blocked:', error));
           return;
         }
         const Context = window.AudioContext || window.webkitAudioContext;
         if (!Context) return;
         audioContext = new Context();
-        engineSampleElement.load();
-        engineSampleElement.play().catch((error) => console.warn('Lada engine sample playback was blocked:', error));
-        masterGain = audioContext.createGain(); masterGain.gain.value = .72; masterGain.connect(audioContext.destination);
-        engineOscA = audioContext.createOscillator(); engineOscA.type = 'sawtooth';
-        engineOscB = audioContext.createOscillator(); engineOscB.type = 'square';
+        masterGain = audioContext.createGain(); masterGain.gain.value = .58; masterGain.connect(audioContext.destination);
+        engineOscA = audioContext.createOscillator();
+        const pulseReal = new Float32Array(48), pulseImag = new Float32Array(48);
+        const pulseDuty = 0.13;
+        for (let harmonic = 1; harmonic < pulseReal.length; harmonic++) {
+          const amp = (2 * Math.sin(Math.PI * harmonic * pulseDuty)) / (Math.PI * harmonic);
+          const phase = -Math.PI * harmonic * pulseDuty;
+          pulseReal[harmonic] = amp * Math.cos(phase);
+          pulseImag[harmonic] = amp * Math.sin(phase);
+        }
+        engineOscA.setPeriodicWave(audioContext.createPeriodicWave(pulseReal, pulseImag));
+        engineOscB = audioContext.createOscillator(); engineOscB.type = 'triangle';
         engineSub = audioContext.createOscillator(); engineSub.type = 'sine';
-        engineOverGain = audioContext.createGain(); engineOverGain.gain.value = .32;
-        engineFilter = audioContext.createBiquadFilter(); engineFilter.type = 'lowpass'; engineFilter.frequency.value = 320; engineFilter.Q.value = .8;
+        engineOverGain = audioContext.createGain(); engineOverGain.gain.value = .14;
+        engineFilter = audioContext.createBiquadFilter(); engineFilter.type = 'lowpass'; engineFilter.frequency.value = 780; engineFilter.Q.value = .72;
         engineGain = audioContext.createGain(); engineGain.gain.value = .0001;
         engineOscA.connect(engineFilter);
         engineOscB.connect(engineOverGain); engineOverGain.connect(engineFilter);
@@ -1917,27 +1933,27 @@
         osc.connect(gain); gain.connect(masterGain); osc.start(now); osc.stop(now + .36);
       }
       function updateEngineAudio() {
-        if (!audioContext) return;
+        if (!audioContext || !engineOscA) return;
         const now = audioContext.currentTime;
-        const rpm = state.rpm;
+        const rpm = clamp(state.rpm, 750, 6800);
         const rpmBlend = clamp((rpm - 850) / 5200, 0, 1);
-
-        // The old saw/square oscillator engine sounded synthetic. Keep it muted;
-        // use the recorded Lada engine/exhaust track as the audible engine layer.
-        if (engineGain) engineGain.gain.setTargetAtTime(0.0001, now, 0.08);
-        if (exhaustGain) exhaustGain.gain.setTargetAtTime(0.0001, now, 0.08);
-        if (idleLFOGain) idleLFOGain.gain.setTargetAtTime(0, now, 0.08);
-
+        const firingHz = rpm / 30;
+        const crankHz = rpm / 60;
+        const throttle = clamp(state.throttle, 0, 1);
         const moving = state.running && !state.paused && !state.crashed && !state.finished;
-        if (engineSampleElement) {
-          engineSampleElement.playbackRate = clamp(0.84 + rpmBlend * 0.44, 0.84, 1.28);
-          engineSampleElement.volume = moving ? clamp(0.54 + Math.min(0.16, Math.abs(state.speed) * 0.003), 0.0, 0.72) : 0.08;
-          if (moving && engineSampleElement.paused) engineSampleElement.play().catch(() => {});
-        }
-        if (windNoiseGain) windNoiseGain.gain.setTargetAtTime(moving ? .008 + Math.min(.012, Math.abs(state.speed) * .00024) : .002, now, .35);
-        previousAudioThrottle = state.throttle;
+        engineOscA.frequency.setTargetAtTime(firingHz, now, .035);
+        engineOscB.frequency.setTargetAtTime(firingHz * 2.02, now, .045);
+        engineSub.frequency.setTargetAtTime(crankHz, now, .055);
+        idleLFO.frequency.setTargetAtTime(Math.max(3, firingHz * .5), now, .08);
+        idleLFOGain.gain.setTargetAtTime(moving ? (.006 + throttle * .008) : 0, now, .10);
+        engineFilter.frequency.setTargetAtTime(620 + rpmBlend * 1450 + throttle * 420, now, .07);
+        engineGain.gain.setTargetAtTime(moving ? (.070 + throttle * .075) : .0001, now, .075);
+        exhaustBP.frequency.setTargetAtTime(240 + rpmBlend * 760 + throttle * 190, now, .09);
+        exhaustGain.gain.setTargetAtTime(moving ? (.0012 + throttle * .0045 + rpmBlend * .0015) : .0001, now, .10);
+        if (windNoiseGain) windNoiseGain.gain.setTargetAtTime(moving ? .004 + Math.min(.010, Math.abs(state.speed) * .00022) : .0005, now, .28);
         const slip = Math.abs(state.slip);
-        if (tireNoiseGain) tireNoiseGain.gain.setTargetAtTime(clamp((Math.abs(state.speed) / 42) * (slip / 12) * .034, .0001, .026), now, .18);
+        if (tireNoiseGain) tireNoiseGain.gain.setTargetAtTime(clamp((Math.abs(state.speed) / 42) * (slip / 12) * .028, .0001, .022), now, .18);
+        previousAudioThrottle = throttle;
       }
       function onMusicFilesSelected(event) {
         ensureAudio();
@@ -2793,7 +2809,7 @@
           const lamp = roadLampGlowPoints[lampIndex];
           const distance = Math.sqrt(roadLampBestDistances[slot]);
           light.position.set(lamp.x, lamp.y - .36, lamp.z);
-          light.intensity = 210 * (1 - smoothstep(42, 72, distance));
+          light.intensity = 64 * (1 - smoothstep(42, 72, distance));
         }
       }
 
@@ -2828,9 +2844,9 @@
         composer.addPass(new RenderPass(scene, camera));
         bloomPass = new UnrealBloomPass(
           new THREE.Vector2(window.innerWidth, window.innerHeight),
-          .52,
-          .48,
-          .78
+          .12,
+          .20,
+          .93
         );
         composer.addPass(bloomPass);
         outputPass = new OutputPass();
@@ -2864,7 +2880,7 @@
         camera.aspect = width / height;
         camera.far = highQuality ? 150 : 90;
         camera.updateProjectionMatrix();
-        if (scene.fog?.isFogExp2) scene.fog.density = highQuality ? .048 : .058;
+        if (scene.fog?.isFogExp2) scene.fog.density = highQuality ? .058 : .068;
         flakes.geometry.setDrawRange(0, highQuality ? FLAKE_COUNT : Math.floor(FLAKE_COUNT * .66));
         flakes.material.opacity = highQuality ? .42 : .36;
         nearFlakeGeometry.setDrawRange(0, highQuality ? NEAR_FLAKE_COUNT : Math.floor(NEAR_FLAKE_COUNT * .66));
@@ -3035,13 +3051,13 @@
 
           const moonGlow = new THREE.Mesh(
             new THREE.SphereGeometry(5.2, 20, 16),
-            new THREE.MeshBasicMaterial({ color: 0x526986, transparent: true, opacity: .20, depthWrite: false })
+            new THREE.MeshBasicMaterial({ color: 0x526986, transparent: true, opacity: .07, depthWrite: false })
           );
           moonGlow.position.set(-24, 38, -78);
           nightEnvironmentScene.add(moonGlow);
           const moonDisc = new THREE.Mesh(
             new THREE.SphereGeometry(2.1, 18, 14),
-            new THREE.MeshBasicMaterial({ color: 0xe2edff })
+            new THREE.MeshBasicMaterial({ color: 0x9eafc9 })
           );
           moonDisc.position.set(-25.5, 41, -80);
           nightEnvironmentScene.add(moonDisc);
@@ -3064,7 +3080,9 @@
               skyTexture.colorSpace = THREE.SRGBColorSpace;
               skyTexture.anisotropy = MAX_ANISOTROPY;
               scene.background = skyTexture;
+              scene.backgroundIntensity = 0.16;
               nightEnvironmentScene.background = skyTexture;
+              nightEnvironmentScene.backgroundIntensity = 0.12;
               nightEnvironmentClock = 10;
               refreshNightEnvironment(true);
               console.info('Loaded CC0 Yakutia night-sky environment map.');
@@ -3447,7 +3465,6 @@
         for (const track of playlist) URL.revokeObjectURL(track.url);
         playlist.length = 0;
         audioElement.pause();
-        engineSampleElement.pause();
         audioElement.removeAttribute('src');
         audioElement.load();
         if (audioContext && audioContext.state !== 'closed') audioContext.close().catch(() => {});
