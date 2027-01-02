@@ -212,30 +212,36 @@ def patch_html(src,dst):
     h=replace_one(h,block,"","remove old wiper heuristic")
     h=replace_one(h,"        setupRearMirrors(allCarMeshes);\n        setupWipers(Array.from(wiperCandidateRoots));",
       "        setupRearMirrors(model);\n        setupWipers(model);","use exact named pivots")
-    old="""        const wiperAxis = new THREE.Vector3(0, .93, .37).normalize();
+    old="""        if (wipersActive) wiperPhase += dt;
+        const wiperAxis = new THREE.Vector3(0, .93, .37).normalize();
         for (let i = 0; i < wiperPivots.length; i++) {
           const entry = wiperPivots[i];
           const pivot = entry.pivot;
           const sideDirection = entry.side < 0 ? 1 : -1;
-          const targetAngle = wipersActive
-            ? Math.sin(wiperPhase + (entry.index % 2) * Math.PI) * .52 * sideDirection
-            : 0;
+          const cycleDuration = wipersManual ? 1.18 : 1.62;
+          const cycle = ((wiperPhase / cycleDuration + (entry.index % 2) * 0.10) % 1 + 1) % 1;
+          const sweep = cycle < 0.43 ? (cycle / 0.43) : (1 - (cycle - 0.43) / 0.57);
+          const easedSweep = sweep * sweep * (3 - 2 * sweep);
+          const targetAngle = wipersActive ? easedSweep * .56 * sideDirection : 0;
           const targetRotation = new THREE.Quaternion().setFromAxisAngle(wiperAxis, targetAngle);
-          pivot.quaternion.slerp(targetRotation, Math.min(1, dt * 13));
+          pivot.quaternion.slerp(targetRotation, Math.min(1, dt * 15));
         }
 """
-    new="""        for (const entry of wiperPivots) {
+    new="""        if (wipersActive) wiperPhase += dt;
+        for (const entry of wiperPivots) {
           const pivot = entry.pivot;
           const sideDirection = entry.side < 0 ? 1 : -1;
-          const targetAngle = wipersActive
-            ? Math.sin(wiperPhase + entry.index * Math.PI) * .52 * sideDirection
-            : 0;
+          const cycleDuration = wipersManual ? 1.18 : 1.62;
+          const cycle = ((wiperPhase / cycleDuration + (entry.index % 2) * 0.10) % 1 + 1) % 1;
+          const sweep = cycle < 0.43 ? (cycle / 0.43) : (1 - (cycle - 0.43) / 0.57);
+          const easedSweep = sweep * sweep * (3 - 2 * sweep);
+          const targetAngle = wipersActive ? easedSweep * .56 * sideDirection : 0;
           const hingeRotation = new THREE.Quaternion().setFromAxisAngle(entry.axisLocal, targetAngle);
           const targetRotation = entry.restQuaternion.clone().multiply(hingeRotation);
-          pivot.quaternion.slerp(targetRotation, Math.min(1, dt * 13));
+          pivot.quaternion.slerp(targetRotation, Math.min(1, dt * 15));
         }
 """
-    h=replace_one(h,old,new,"rotate around local hinge axes")
+    h=replace_one(h,old,new,"smooth local-hinge sweep and return")
     Path(dst).write_text(h,encoding="utf-8")
     print("Patched game HTML:",dst,os.path.getsize(dst))
 
