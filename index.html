@@ -116,7 +116,7 @@
         <button class="mode" data-mode="sprint"><strong>СПРИНТ · 2,5 КМ</strong><small>Один отрезок на время · держи темп</small></button>
         <button class="mode" data-mode="lap"><strong>1 КРУГ</strong><small>Полный круг по зимней лесной трассе</small></button>
       </div>
-      <div class="credits">Студия: NorthStudio · Проект: Dalniy Sever<br>VAZ-2105 by matthew0451 · модель автомобиля<br>Snowy Pine Tree by keatura (CC BY) · заснеженная сосна<br>W / ↑ — газ · A / D — руль · Space — ручник · C — вид сзади · P — калибровка</div>
+      <div class="credits">Студия: NorthStudio · Проект: Dalniy Sever<br>VAZ-2105 by matthew0451 · модель автомобиля<br>Engine & exhaust reference: Adrian _ (Adrijen), Lada 2101 (CC BY 3.0) · Wikimedia Commons<br>Snowy Norway Spruce (CC0 1.0) · Tevy; legacy pine by keatura (CC BY) fallback<br>W / ↑ — газ · A / D — руль · Space — ручник · C — вид сзади · P — калибровка</div>
     </div>
   </section>
 
@@ -1808,6 +1808,14 @@
       let tireNoiseGain = null, windNoiseGain = null, musicAnalyser = null, musicSource = null;
       let musicEqLow = null, musicEqMid = null, musicEqHigh = null;
       let audioElement = new Audio(); audioElement.volume = .64;
+      // Recorded Lada engine/exhaust reference (not an exact 2105 recording); CC BY 3.0, attribution shown in menu.
+      const engineSampleElement = new Audio();
+      engineSampleElement.crossOrigin = 'anonymous';
+      engineSampleElement.src = 'https://upload.wikimedia.org/wikipedia/commons/d/dd/Lada_2101_-_engine_and_exhaust_sound_%28YouTube_yh69aBgYD30%29.opus';
+      engineSampleElement.loop = true;
+      engineSampleElement.preload = 'auto';
+      engineSampleElement.volume = 0.58;
+      engineSampleElement.addEventListener('error', () => console.warn('Recorded Lada engine sample could not be loaded; check network access to Wikimedia Commons.'));
       let playlist = [], currentTrack = 0, currentTrackName = '', musicTime = 0, musicDuration = 0;
       let analyserData = null;
       function createNoiseBuffer(context, duration = 2) {
@@ -1819,11 +1827,14 @@
       function ensureAudio() {
         if (audioContext) {
           if (audioContext.state === 'suspended') audioContext.resume();
+          if (engineSampleElement.paused) engineSampleElement.play().catch((error) => console.warn('Lada engine sample playback was blocked:', error));
           return;
         }
         const Context = window.AudioContext || window.webkitAudioContext;
         if (!Context) return;
         audioContext = new Context();
+        engineSampleElement.load();
+        engineSampleElement.play().catch((error) => console.warn('Lada engine sample playback was blocked:', error));
         masterGain = audioContext.createGain(); masterGain.gain.value = .72; masterGain.connect(audioContext.destination);
         engineOscA = audioContext.createOscillator(); engineOscA.type = 'sawtooth';
         engineOscB = audioContext.createOscillator(); engineOscB.type = 'square';
@@ -1895,7 +1906,6 @@
         };
         strike(now, .065);
         strike(now + .055, .045);
-        playExhaustPop(.85);
       }
       function playImpact() {
         if (!audioContext || !masterGain) return;
@@ -1908,29 +1918,27 @@
         osc.connect(gain); gain.connect(masterGain); osc.start(now); osc.stop(now + .36);
       }
       function updateEngineAudio() {
-        if (!audioContext || !engineOscA) return;
+        if (!audioContext) return;
         const now = audioContext.currentTime;
         const rpm = state.rpm;
-        const f0 = clamp(rpm / 60, 14, 116);
-        engineOscA.frequency.setTargetAtTime(f0, now, .05);
-        engineOscB.frequency.setTargetAtTime(f0 * 2.01, now, .06);
-        engineSub.frequency.setTargetAtTime(f0 * .5, now, .07);
-        const idleDepth = (1 - smoothstep(1150, 2900, rpm)) * (.042 + state.throttle * .01);
-        idleLFO.frequency.setTargetAtTime(f0 * .5, now, .1);
-        idleLFOGain.gain.setTargetAtTime(idleDepth, now, .16);
-        engineFilter.frequency.setTargetAtTime(300 + clamp((rpm - 850) / 6150, 0, 1) * 2350, now, .1);
-        const load = .048 + state.throttle * .055 + clamp(Math.abs(state.slip) / 18, 0, .014);
-        engineGain.gain.setTargetAtTime(state.running && !state.crashed ? load : .013, now, .1);
-        exhaustBP.frequency.setTargetAtTime(380 + clamp((rpm - 850) / 6150, 0, 1) * 720, now, .12);
-        const exhaustLevel = state.running && !state.crashed
-          ? .006 + state.throttle * .015 + clamp((rpm - 850) / 6150, 0, 1) * .004
-          : .0012;
-        exhaustGain.gain.setTargetAtTime(exhaustLevel, now, .12);
-        if (windNoiseGain) windNoiseGain.gain.setTargetAtTime(state.running && !state.crashed ? .010 + Math.min(.018, Math.abs(state.speed) * .00035) : .007, now, .35);
-        if (previousAudioThrottle > .55 && state.throttle < .12) playExhaustPop(.6);
+        const rpmBlend = clamp((rpm - 850) / 5200, 0, 1);
+
+        // The old saw/square oscillator engine sounded synthetic. Keep it muted;
+        // use the recorded Lada engine/exhaust track as the audible engine layer.
+        if (engineGain) engineGain.gain.setTargetAtTime(0.0001, now, 0.08);
+        if (exhaustGain) exhaustGain.gain.setTargetAtTime(0.0001, now, 0.08);
+        if (idleLFOGain) idleLFOGain.gain.setTargetAtTime(0, now, 0.08);
+
+        const moving = state.running && !state.paused && !state.crashed;
+        if (engineSampleElement) {
+          engineSampleElement.playbackRate = clamp(0.84 + rpmBlend * 0.44, 0.84, 1.28);
+          engineSampleElement.volume = moving ? clamp(0.54 + Math.min(0.16, Math.abs(state.speed) * 0.003), 0.0, 0.72) : 0.08;
+          if (moving && engineSampleElement.paused) engineSampleElement.play().catch(() => {});
+        }
+        if (windNoiseGain) windNoiseGain.gain.setTargetAtTime(moving ? .008 + Math.min(.012, Math.abs(state.speed) * .00024) : .002, now, .35);
         previousAudioThrottle = state.throttle;
         const slip = Math.abs(state.slip);
-        tireNoiseGain.gain.setTargetAtTime(clamp((Math.abs(state.speed) / 42) * (slip / 12) * .055, .0001, .038), now, .18);
+        if (tireNoiseGain) tireNoiseGain.gain.setTargetAtTime(clamp((Math.abs(state.speed) / 42) * (slip / 12) * .034, .0001, .026), now, .18);
       }
       function onMusicFilesSelected(event) {
         ensureAudio();
@@ -3440,6 +3448,7 @@
         for (const track of playlist) URL.revokeObjectURL(track.url);
         playlist.length = 0;
         audioElement.pause();
+        engineSampleElement.pause();
         audioElement.removeAttribute('src');
         audioElement.load();
         if (audioContext && audioContext.state !== 'closed') audioContext.close().catch(() => {});
