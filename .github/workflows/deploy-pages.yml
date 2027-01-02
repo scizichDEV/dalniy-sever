@@ -38,6 +38,16 @@ jobs:
           mkdir -p dist
           cp snowy_pine_tree.glb dist/
           python3 tools/patch_dalniy_sever.py index.html vaz2105.glb dist
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          html = Path("dist/index.html").read_text(encoding="utf-8")
+          match = re.search(r'<script type="module">([\\s\\S]*?)</script>', html)
+          if not match:
+              raise SystemExit("Could not find the game module script in dist/index.html")
+          Path("/tmp/dalniy-sever-module.mjs").write_text(match.group(1), encoding="utf-8")
+          PY
+          node --check /tmp/dalniy-sever-module.mjs
           touch dist/.nojekyll
 
       - name: Upload game files
