@@ -312,7 +312,10 @@
       // Renderer and winter-night scene.
       // ---------------------------------------------------------------------
       const canvas = $('game');
-      const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+      // iOS Safari has a tighter WebGL memory budget; avoid allocating a large multisampled framebuffer.
+      const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+        (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+      const renderer = new THREE.WebGLRenderer({ canvas, antialias: !isIOS, powerPreference: isIOS ? 'low-power' : 'high-performance' });
       const MAX_ANISOTROPY = Math.min(16, renderer.capabilities.getMaxAnisotropy());
       renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.15));
       renderer.setSize(window.innerWidth, window.innerHeight);
@@ -3094,10 +3097,18 @@
         return supportedSamples;
       }
 
+      function getViewportSize() {
+        const viewport = window.visualViewport;
+        return {
+          width: Math.max(1, Math.round(viewport?.width || document.documentElement.clientWidth || window.innerWidth)),
+          height: Math.max(1, Math.round(viewport?.height || document.documentElement.clientHeight || window.innerHeight))
+        };
+      }
       function resizeMainRenderTarget() {
         if (!composer) return;
+        const { width, height } = getViewportSize();
         composer.setPixelRatio(renderer.getPixelRatio());
-        composer.setSize(window.innerWidth, window.innerHeight);
+        composer.setSize(width, height);
       }
 
       function renderMainScene() {
@@ -3109,15 +3120,18 @@
       }
 
       function applyGraphicsSettings() {
-        const width = Math.max(1, window.innerWidth), height = Math.max(1, window.innerHeight);
+        const { width, height } = getViewportSize();
         let pixelRatio;
         if (resolutionMode === '1920') pixelRatio = Math.min(1920 / width, 1080 / height);
         else if (resolutionMode === '1280') pixelRatio = Math.min(1280 / width, 720 / height);
-        else if (inputDevice === 'phone') pixelRatio = Math.min(window.devicePixelRatio || 1, highQuality ? 1.75 : 1.50);
-        else pixelRatio = Math.min(window.devicePixelRatio || 1, highQuality ? 1.30 : 1.08);
-        // Keep mobile rendering crisp: adaptive scaling may reduce performance, but not below 0.88x on phones.
-        const adaptiveFloor = inputDevice === 'phone' ? .88 : .55;
-        pixelRatio = clamp(pixelRatio * Math.max(adaptivePerformanceScale, adaptiveFloor), adaptiveFloor, inputDevice === 'phone' ? 1.75 : 1.35);
+        else if (inputDevice === 'phone') {
+          // iPhone Safari can lose its WebGL context when a high-DPR canvas is recreated on rotation.
+          const phoneCap = isIOS ? (highQuality ? 1.45 : 1.30) : (highQuality ? 1.75 : 1.50);
+          pixelRatio = Math.min(window.devicePixelRatio || 1, phoneCap);
+        } else pixelRatio = Math.min(window.devicePixelRatio || 1, highQuality ? 1.30 : 1.08);
+        const adaptiveFloor = inputDevice === 'phone' ? (isIOS ? .82 : .88) : .55;
+        const phoneMax = isIOS ? 1.45 : 1.75;
+        pixelRatio = clamp(pixelRatio * Math.max(adaptivePerformanceScale, adaptiveFloor), adaptiveFloor, inputDevice === 'phone' ? phoneMax : 1.35);
         renderer.setPixelRatio(pixelRatio);
         renderer.setSize(width, height);
         camera.aspect = width / height;
@@ -3793,10 +3807,22 @@
       console.info('GLTF loader configured with KTX2 + Meshopt decoders for high-detail forest LODs.');
       loader.load('vaz2105.glb', (gltf) => {
         try { setupCarModel(gltf); updateVehicleLoadStatus(); }
-        catch (error) { console.warn('VAZ model setup failed; fallback car remains active.', error); }
+        catch (error) {
+          console.warn('VAZ model setup failed; fallback car remains active.', error);
+          $('loadingNote').textContent = 'ВАЗ-2105 · ОШИБКА ОБРАБОТКИ МОДЕЛИ';
+        }
       }, (progress) => {
-        if (progress.total) $('loadingNote').textContent = `ВАЗ-2105 · ${Math.round(progress.loaded / progress.total * 100)}%`;
-      }, () => { $('loadingNote').textContent = 'ПРОЦЕДУРНАЯ МОДЕЛЬ · GLB НЕ НАЙДЕНА'; });
+        const loadedMb = (progress.loaded / 1048576).toFixed(1);
+        if (progress.total) {
+          const totalMb = (progress.total / 1048576).toFixed(1);
+          $('loadingNote').textContent = `ЗАГРУЗКА ВАЗ-2105 · ${Math.round(progress.loaded / progress.total * 100)}% · ${loadedMb}/${totalMb} МБ`;
+        } else {
+          $('loadingNote').textContent = `ЗАГРУЗКА ВАЗ-2105 · ${loadedMb} МБ`;
+        }
+      }, (error) => {
+        console.error('VAZ-2105 GLB load failed:', error);
+        $('loadingNote').textContent = 'ВАЗ-2105 НЕ ЗАГРУЗИЛАСЬ · ПРОВЕРЬ СЕТЬ И ПАМЯТЬ';
+      });
 
       const removeForestFallback = () => {
         const remove = [];
@@ -3915,7 +3941,26 @@
       }
       requestAnimationFrame(animate);
 
-      window.addEventListener('resize', () => { applyGraphicsSettings(); });
+      // iOS Safari emits several resize events while rotating and may report the old viewport briefly.
+      let viewportResizeTimer = 0;
+      const handleViewportResize = () => {
+        window.clearTimeout(viewportResizeTimer);
+        viewportResizeTimer = window.setTimeout(() => {
+          applyGraphicsSettings();
+          lastTime = performance.now();
+        }, 180);
+      };
+      window.addEventListener('resize', handleViewportResize, { passive: true });
+      window.addEventListener('orientationchange', handleViewportResize, { passive: true });
+      if (window.visualViewport) window.visualViewport.addEventListener('resize', handleViewportResize, { passive: true });
+      canvas.addEventListener('webglcontextlost', (event) => {
+        event.preventDefault();
+        $('loadingNote').textContent = 'ГРАФИКА ПЕРЕЗАПУСКАЕТСЯ · ПОДОЖДИ';
+      }, false);
+      canvas.addEventListener('webglcontextrestored', () => {
+        applyGraphicsSettings();
+        $('loadingNote').textContent = 'ГРАФИКА ВОССТАНОВЛЕНА';
+      }, false);
       window.addEventListener('beforeunload', () => {
         for (const track of playlist) URL.revokeObjectURL(track.url);
         playlist.length = 0;
