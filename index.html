@@ -2770,6 +2770,11 @@
 
       const roadLampGlowPoints = [];
       const nearbyRoadLamps = [];
+      const roadsideColliders = [];
+      const roadLampWireAnchors = { '-1': [], '1': [] };
+      function addRoadsideCollider(x, z, radius, kind) {
+        roadsideColliders.push({ x, z, radius, kind });
+      }
 
       // Six reusable real lights follow the closest roadside fixtures.
       // This keeps the scene lit by lamps without enabling a permanent light at every pole.
@@ -2998,42 +3003,128 @@
       }
 
       function buildRoadLights() {
-        const poleMaterial = new THREE.MeshStandardMaterial({ color: 0x303943, metalness: .78, roughness: .34 });
-        const lampMaterial = new THREE.MeshStandardMaterial({ color: 0xffc16b, emissive: 0xff8a26, emissiveIntensity: 4.2, roughness: .25 });
-        const poleGeometry = new THREE.CylinderGeometry(.035, .065, 4.8, 9);
-        const headGeometry = new THREE.BoxGeometry(.36, .12, .55);
+        const poleMaterial = new THREE.MeshStandardMaterial({ color: 0x252d34, metalness: .72, roughness: .38 });
+        const detailMaterial = new THREE.MeshStandardMaterial({ color: 0x424b52, metalness: .62, roughness: .42 });
+        const wireMaterial = new THREE.MeshStandardMaterial({ color: 0x11171c, metalness: .18, roughness: .78 });
+        const lampMaterial = new THREE.MeshStandardMaterial({ color: 0xffd28b, emissive: 0xffad4b, emissiveIntensity: 2.1, roughness: .34 });
+        const poleGeometry = new THREE.CylinderGeometry(.052, .095, 5.35, 12);
+        const baseGeometry = new THREE.CylinderGeometry(.16, .20, .18, 14);
+        const collarGeometry = new THREE.CylinderGeometry(.082, .095, .12, 12);
+        const headGeometry = new THREE.BoxGeometry(.46, .105, .28);
         const glowCanvas = document.createElement('canvas'); glowCanvas.width = glowCanvas.height = 128;
         const glowCtx = glowCanvas.getContext('2d');
         const glowGradient = glowCtx.createRadialGradient(64, 64, 2, 64, 64, 62);
-        glowGradient.addColorStop(0, 'rgba(255,244,215,.98)');
-        glowGradient.addColorStop(.14, 'rgba(255,181,91,.76)');
-        glowGradient.addColorStop(.42, 'rgba(255,123,40,.25)');
+        glowGradient.addColorStop(0, 'rgba(255,246,225,.92)');
+        glowGradient.addColorStop(.16, 'rgba(255,190,116,.60)');
+        glowGradient.addColorStop(.42, 'rgba(255,135,55,.16)');
         glowGradient.addColorStop(1, 'rgba(255,100,20,0)');
         glowCtx.fillStyle = glowGradient; glowCtx.fillRect(0, 0, 128, 128);
         const glowTexture = new THREE.CanvasTexture(glowCanvas); glowTexture.colorSpace = THREE.SRGBColorSpace;
-        const haloMaterial = new THREE.SpriteMaterial({ map: glowTexture, color: 0xffb36b, transparent: true, opacity: .9, blending: THREE.AdditiveBlending, depthWrite: false });
-        const poolMaterial = new THREE.MeshBasicMaterial({ map: glowTexture, color: 0xffa34f, transparent: true, opacity: .20, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
-        const poolGeometry = new THREE.PlaneGeometry(9.5, 9.5);
+        const haloMaterial = new THREE.SpriteMaterial({ map: glowTexture, color: 0xffbd79, transparent: true, opacity: .62, blending: THREE.AdditiveBlending, depthWrite: false });
+        const poolMaterial = new THREE.MeshBasicMaterial({ map: glowTexture, color: 0xffb46a, transparent: true, opacity: .105, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+        const poolGeometry = new THREE.PlaneGeometry(8.4, 8.4);
         const lampStep = Math.max(1, Math.round(TRACK_SAMPLES * 40 / trackLength));
         let lampOrdinal = 0;
+
         for (let i = 0; i < TRACK_SAMPLES; i += lampStep, lampOrdinal++) {
           const p = trackPoints[i], t = trackTangents[i], nx = -t.z, nz = t.x;
           const side = lampOrdinal % 2 ? 1 : -1;
+          const sideKey = String(side);
           const d = halfRoadAt(i) + 5.7;
           const lx = p.x + nx * side * d, lz = p.z + nz * side * d;
-          roadLampGlowPoints.push(new THREE.Vector3(lx - nx * side * .62, 4.75, lz - nz * side * .62));
-          const group = new THREE.Group(); group.position.set(lx, 0, lz); scene.add(group);
-          const pole = new THREE.Mesh(poleGeometry, poleMaterial); pole.position.y = 2.4; pole.castShadow = true; group.add(pole);
-          const arm = new THREE.Mesh(new THREE.CylinderGeometry(.025, .03, .82, 7), poleMaterial);
-          arm.position.set(-nx * side * .36, 4.7, -nz * side * .36); arm.rotation.z = .18; group.add(arm);
-          const head = new THREE.Mesh(headGeometry, poleMaterial); head.position.set(-nx * side * .62, 4.82, -nz * side * .62); group.add(head);
-          const lens = new THREE.Mesh(new THREE.BoxGeometry(.29, .018, .43), lampMaterial);
-          lens.position.set(-nx * side * .62, 4.75, -nz * side * .62); group.add(lens);
-          const halo = new THREE.Sprite(haloMaterial); halo.position.copy(lens.position).add(new THREE.Vector3(0, .08, 0)); halo.scale.set(3.4, 3.4, 1); group.add(halo);
-          const pool = new THREE.Mesh(poolGeometry, poolMaterial); pool.rotation.x = -Math.PI / 2; pool.position.set(-nx * side * 2.1, .018, -nz * side * 2.1); pool.scale.set(1, .82, 1); group.add(pool);
-          // Real illumination is supplied by the six-light dynamic pool above.
+          const group = new THREE.Group();
+          group.position.set(lx, 0, lz);
+          group.rotation.y = Math.atan2(-t.x, -t.z);
+          scene.add(group);
+
+          const footing = new THREE.Mesh(baseGeometry, poleMaterial);
+          footing.position.y = .09; footing.castShadow = true; footing.receiveShadow = true; group.add(footing);
+          const collar = new THREE.Mesh(collarGeometry, detailMaterial);
+          collar.position.y = .28; group.add(collar);
+          const pole = new THREE.Mesh(poleGeometry, poleMaterial);
+          pole.position.y = 2.675; pole.castShadow = true; pole.receiveShadow = true; group.add(pole);
+          addRoadsideCollider(lx, lz, .34, 'streetlight pole');
+
+          const headX = -nx * side * .64, headZ = -nz * side * .64;
+          const armCurve = new THREE.CatmullRomCurve3([
+            new THREE.Vector3(0, 4.35, 0),
+            new THREE.Vector3(headX * .25, 4.48, headZ * .25),
+            new THREE.Vector3(headX * .72, 4.68, headZ * .72),
+            new THREE.Vector3(headX, 4.68, headZ)
+          ]);
+          const arm = new THREE.Mesh(new THREE.TubeGeometry(armCurve, 12, .032, 7, false), detailMaterial);
+          arm.castShadow = true; group.add(arm);
+          const head = new THREE.Mesh(headGeometry, poleMaterial);
+          head.position.set(headX, 4.72, headZ);
+          head.rotation.y = Math.atan2(-t.x, -t.z);
+          head.castShadow = true; group.add(head);
+          const lens = new THREE.Mesh(new THREE.BoxGeometry(.38, .014, .20), lampMaterial);
+          lens.position.set(headX, 4.666, headZ);
+          lens.rotation.y = head.rotation.y;
+          group.add(lens);
+
+          const normalX = nx * side, normalZ = nz * side;
+          const crossArm = new THREE.Mesh(new THREE.BoxGeometry(.12, .075, .94), detailMaterial);
+          crossArm.position.y = 5.20;
+          crossArm.rotation.y = Math.atan2(-normalZ, normalX);
+          crossArm.castShadow = true; group.add(crossArm);
+          const insulatorGeometry = new THREE.CylinderGeometry(.025, .035, .15, 8);
+          const outerInsulator = new THREE.Mesh(insulatorGeometry, detailMaterial);
+          const innerInsulator = outerInsulator.clone();
+          const outerLocal = new THREE.Vector3(normalX * .36, 5.29, normalZ * .36);
+          const innerLocal = new THREE.Vector3(-normalX * .36, 5.29, -normalZ * .36);
+          outerInsulator.position.copy(outerLocal); innerInsulator.position.copy(innerLocal);
+          group.add(outerInsulator, innerInsulator);
+          roadLampWireAnchors[sideKey].push({
+            outer: new THREE.Vector3(lx + normalX * .36, 5.34, lz + normalZ * .36),
+            inner: new THREE.Vector3(lx - normalX * .36, 5.34, lz - normalZ * .36)
+          });
+
+          const halo = new THREE.Sprite(haloMaterial);
+          halo.position.set(headX, 4.84, headZ); halo.scale.set(2.4, 2.4, 1); group.add(halo);
+          const pool = new THREE.Mesh(poolGeometry, poolMaterial);
+          pool.rotation.x = -Math.PI / 2;
+          pool.position.set(headX * 1.7, .015, headZ * 1.7);
+          group.add(pool);
+          roadLampGlowPoints.push(new THREE.Vector3(lx + headX, 4.68, lz + headZ));
+        }
+
+        const addWireSpan = (startPoint, endPoint, sag) => {
+          const points = [];
+          for (let step = 0; step <= 18; step++) {
+            const u = step / 18;
+            points.push(new THREE.Vector3(
+              THREE.MathUtils.lerp(startPoint.x, endPoint.x, u),
+              THREE.MathUtils.lerp(startPoint.y, endPoint.y, u) - sag * 4 * u * (1 - u),
+              THREE.MathUtils.lerp(startPoint.z, endPoint.z, u)
+            ));
+          }
+          const curve = new THREE.CatmullRomCurve3(points);
+          const wire = new THREE.Mesh(new THREE.TubeGeometry(curve, 24, .012, 5, false), wireMaterial);
+          wire.castShadow = false; wire.receiveShadow = false; scene.add(wire);
+        };
+        for (const sideKey of ['-1', '1']) {
+          const anchors = roadLampWireAnchors[sideKey];
+          for (let i = 0; i < anchors.length; i++) {
+            const current = anchors[i], next = anchors[(i + 1) % anchors.length];
+            addWireSpan(current.outer, next.outer, 1.15);
+            addWireSpan(current.inner, next.inner, 1.05);
+            if (i % 3 === 1) {
+              const mid = current.inner.clone().add(next.inner).multiplyScalar(.5);
+              const lamp = new THREE.Group(); lamp.position.copy(mid);
+              const drop = new THREE.Mesh(new THREE.CylinderGeometry(.009, .012, .62, 6), wireMaterial);
+              drop.position.y = -.31; lamp.add(drop);
+              const housing = new THREE.Mesh(new THREE.BoxGeometry(.48, .105, .19), poleMaterial);
+              housing.position.y = -.66; lamp.add(housing);
+              const diffuser = new THREE.Mesh(new THREE.BoxGeometry(.40, .012, .145), lampMaterial);
+              diffuser.position.y = -.72; lamp.add(diffuser);
+              scene.add(lamp);
+              roadLampGlowPoints.push(mid.clone().add(new THREE.Vector3(0, -.72, 0)));
+            }
+          }
         }
       }
+
       buildRoadLights();
 
       // Procedural night environment used by the car paint, glass and chrome.
