@@ -774,7 +774,34 @@
         });
         return count ? total / count : 0;
       }
-      function setupTreeModel(gltf) {
+      const forestLodBatches = { near: [], far: [] };
+      let forestLodUpdateClock = 0;
+      function updateForestLods(dt = 0, force = false) {
+        forestLodUpdateClock += dt;
+        if (!force && forestLodUpdateClock < .65) return;
+        forestLodUpdateClock = 0;
+
+        const nearIndices = [], farIndices = [];
+        const nearRadiusSq = 42 * 42;
+        for (let i = 0; i < treeSpots.length; i++) {
+          const spot = treeSpots[i];
+          const dx = spot.x - state.pos.x, dz = spot.z - state.pos.z;
+          if (dx * dx + dz * dz < nearRadiusSq) nearIndices.push(i);
+          else farIndices.push(i);
+        }
+        for (const kind of ['near', 'far']) {
+          const indices = kind === 'near' ? nearIndices : farIndices;
+          for (const batch of forestLodBatches[kind]) {
+            for (let slot = 0; slot < indices.length; slot++) {
+              batch.mesh.setMatrixAt(slot, batch.baseMatrices[indices[slot]]);
+            }
+            batch.mesh.count = indices.length;
+            batch.mesh.instanceMatrix.needsUpdate = true;
+          }
+        }
+      }
+
+      function setupTreeModel(gltf, lodKind = 'far') {
         const root = gltf.scene.clone(true);
         root.updateMatrixWorld(true);
         let box = new THREE.Box3().setFromObject(root);
@@ -807,32 +834,45 @@
             treeGeometry.computeVertexNormals();
             obj.geometry = treeGeometry;
           }
-          const materials = Array.isArray(obj.material) ? obj.material.map(snowyTreeMaterial) : snowyTreeMaterial(obj.material || new THREE.MeshStandardMaterial({ color: 0x536052 }));
+          const materials = Array.isArray(obj.material)
+            ? obj.material.map(snowyTreeMaterial)
+            : snowyTreeMaterial(obj.material || new THREE.MeshStandardMaterial({ color: 0x536052 }));
           entries.push({ geometry: obj.geometry, material: materials, matrix: obj.matrixWorld.clone() });
         });
-        if (!entries.length || size.y < .5) throw new Error('В snowy_pine_tree.glb не найдена вертикальная геометрия сосны');
+        if (!entries.length || size.y < .5) throw new Error('В GLB ели не найдена вертикальная геометрия');
         if (!treeSpots.length) {
-          const generated = makeTreeSpots();
-          treeSpots.push(...generated);
+          treeSpots.push(...makeTreeSpots());
           for (const spot of treeSpots) addTreeToCollisionGrid(spot);
         }
         const scaleMatrices = treeSpots.map((spot) => {
           const scale = spot.scaleHeight / size.y;
           const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, spot.rotation, 0));
-          return new THREE.Matrix4().compose(new THREE.Vector3(spot.x, 0, spot.z), q, new THREE.Vector3(scale, scale, scale));
+          return new THREE.Matrix4().compose(
+            new THREE.Vector3(spot.x, 0, spot.z), q,
+            new THREE.Vector3(scale, scale, scale)
+          );
         });
         const final = new THREE.Matrix4();
         for (const entry of entries) {
           const mesh = new THREE.InstancedMesh(entry.geometry, entry.material, treeSpots.length);
           mesh.castShadow = false; mesh.receiveShadow = false; mesh.frustumCulled = true;
+          const baseMatrices = new Array(treeSpots.length);
           for (let i = 0; i < treeSpots.length; i++) {
             final.multiplyMatrices(scaleMatrices[i], entry.matrix);
-            mesh.setMatrixAt(i, final);
+            baseMatrices[i] = final.clone();
+            mesh.setMatrixAt(i, baseMatrices[i]);
           }
           mesh.instanceMatrix.needsUpdate = true;
           mesh.computeBoundingSphere();
+          mesh.userData.forestLod = lodKind;
+          forestLodBatches[lodKind].push({ mesh, baseMatrices });
           scene.add(mesh);
         }
+        updateForestLods(0, true);
+        const triangleCount = entries.reduce((sum, entry) =>
+          sum + (entry.geometry.index ? entry.geometry.index.count / 3 : entry.geometry.attributes.position.count / 3), 0);
+        console.info('Forest ' + lodKind.toUpperCase() + ' loaded:', Math.round(triangleCount),
+          'triangles per tree;', treeSpots.length, 'instances');
       }
 
       treeSpots.push(...makeTreeSpots());
@@ -3500,34 +3540,45 @@
         if (progress.total) $('loadingNote').textContent = `ВАЗ-2105 · ${Math.round(progress.loaded / progress.total * 100)}%`;
       }, () => { $('loadingNote').textContent = 'ПРОЦЕДУРНАЯ МОДЕЛЬ · GLB НЕ НАЙДЕНА'; });
 
-      const installForestModel = (gltf, assetLabel) => {
+      const removeForestFallback = () => {
+        const remove = [];
+        const geometries = new Set(), materials = new Set();
+        scene.traverse((obj) => {
+          if (!obj.isInstancedMesh || !obj.userData.isForestFallback) return;
+          remove.push(obj);
+          if (obj.geometry) geometries.add(obj.geometry);
+          for (const material of (Array.isArray(obj.material) ? obj.material : [obj.material])) if (material) materials.add(material);
+        });
+        for (const obj of remove) scene.remove(obj);
+        for (const geometry of geometries) geometry.dispose();
+        for (const material of materials) material.dispose();
+      };
+      const installForestModel = (gltf, assetLabel, lodKind) => {
         try {
-          setupTreeModel(gltf);
-          const remove = [];
-          const geometries = new Set(), materials = new Set();
-          scene.traverse((obj) => {
-            if (!obj.isInstancedMesh || !obj.userData.isForestFallback) return;
-            remove.push(obj);
-            if (obj.geometry) geometries.add(obj.geometry);
-            for (const material of (Array.isArray(obj.material) ? obj.material : [obj.material])) if (material) materials.add(material);
-          });
-          for (const obj of remove) scene.remove(obj);
-          for (const geometry of geometries) geometry.dispose();
-          for (const material of materials) material.dispose();
-          console.info('Forest model loaded:', assetLabel);
+          setupTreeModel(gltf, lodKind);
+          if (lodKind === 'far') removeForestFallback();
+          updateForestLods(0, true);
+          console.info('Forest asset loaded:', assetLabel, lodKind);
           updateVehicleLoadStatus();
         } catch (error) {
-          console.warn('Forest model setup failed; procedural forest remains active.', assetLabel, error);
+          console.warn('Forest model setup failed.', assetLabel, error);
         }
       };
-      // CC0 Snowy Norway Spruce, LOD2 (1,223 triangles) from Tevy; the bundled 194-triangle cone is only fallback.
+      // CC0 Snowy Norway Spruce: 36,902-triangle LOD0 near the player; 1,223-triangle LOD2 at distance.
       loader.load('https://tevy.dev/models/snowy-spruce/v1/lod2.glb',
-        (gltf) => installForestModel(gltf, 'Snowy Norway Spruce LOD2'),
+        (gltf) => {
+          installForestModel(gltf, 'Snowy Norway Spruce LOD2', 'far');
+          loader.load('https://tevy.dev/models/snowy-spruce/v1/lod0.glb',
+            (nearGltf) => installForestModel(nearGltf, 'Snowy Norway Spruce LOD0', 'near'),
+            undefined,
+            (nearError) => console.warn('High-detail spruce LOD0 unavailable; distant LOD2 remains active.', nearError)
+          );
+        },
         undefined,
         (error) => {
-          console.warn('Remote snowy spruce unavailable; using bundled fallback tree.', error);
+          console.warn('Remote snowy spruce LOD2 unavailable; using bundled fallback tree.', error);
           loader.load('snowy_pine_tree.glb',
-            (gltf) => installForestModel(gltf, 'bundled fallback'),
+            (gltf) => installForestModel(gltf, 'bundled fallback', 'far'),
             undefined,
             (fallbackError) => console.warn('Bundled tree also failed; procedural forest remains active.', fallbackError)
           );
@@ -3573,6 +3624,7 @@
           clusterAccumulator += dt;
           if (clusterAccumulator >= 1 / 30) { drawClusterTexture(); clusterAccumulator = 0; }
         }
+        updateForestLods(dt);
         updateNightEnvironment(dt);
         renderMainScene();
       }
