@@ -2280,7 +2280,7 @@
 
         const dragForce = PHYSICS.rollingDrag * (speedAbs > 0.12 ? 1 : 0) + PHYSICS.airDrag * vLong * Math.abs(vLong);
         const brakeDemand = brake ? PHYSICS.brakeForce : 0;
-        const estimatedAx = (driveDemand * travelSign - Math.sign(vLong) * brakeDemand - dragForce) / PHYSICS.mass;
+        const estimatedAx = (driveDemand - Math.sign(vLong) * brakeDemand - dragForce) / PHYSICS.mass;
         const weightTransfer = PHYSICS.mass * estimatedAx * PHYSICS.cgHeight / PHYSICS.wheelbase;
         const totalLoad = PHYSICS.mass * 9.81;
         const frontLoad = clamp(totalLoad * 0.52 - weightTransfer, totalLoad * 0.27, totalLoad * 0.73);
