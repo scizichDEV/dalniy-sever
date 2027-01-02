@@ -1292,37 +1292,69 @@
       }
 
       let lastMirrorRenderTimestamp = 0;
+      let mirrorRenderingDisabled = false;
+      let mirrorRenderInProgress = false;
+      let mirrorRenderErrorReported = false;
+
       function renderRearMirrors() {
-        if (!mirrorViews.length) return;
+        if (!mirrorViews.length || mirrorRenderingDisabled || mirrorRenderInProgress) return;
         const now = performance.now();
-        // Three extra full-scene renders every display frame were a major source of stutter.
-        // Mirror refresh is intentionally capped to 10 Hz; the main view remains full-rate.
-        if (now - lastMirrorRenderTimestamp < 100) return;
+        // All mirror views are refreshed at a modest rate. If a secondary render fails,
+        // it must never take down the main game render loop.
+        if (now - lastMirrorRenderTimestamp < 160) return;
         lastMirrorRenderTimestamp = now;
 
-        const previousTarget = renderer.getRenderTarget();
-        const visibility = rearMirrorMeshes.map((mesh) => mesh.visible);
-        const carModelVisible = loadedCarModel ? loadedCarModel.visible : true;
-        const snowVisibility = [flakes.visible, nearFlakes.visible, groundDrift.visible];
-        if (loadedCarModel) loadedCarModel.visible = false;
-        for (const mesh of rearMirrorMeshes) mesh.visible = false;
-        // Skip three transparent particle layers in mirror passes; they do not help rear visibility.
-        flakes.visible = false;
-        nearFlakes.visible = false;
-        groundDrift.visible = false;
+        let previousTarget = null;
+        let visibility = [];
+        let carModelVisible = true;
+        let snowVisibility = [true, true, true];
+        let stateCaptured = false;
+        mirrorRenderInProgress = true;
+
         try {
+          previousTarget = renderer.getRenderTarget();
+          visibility = rearMirrorMeshes.map((mesh) => mesh.visible);
+          carModelVisible = loadedCarModel ? loadedCarModel.visible : true;
+          snowVisibility = [flakes.visible, nearFlakes.visible, groundDrift.visible];
+          stateCaptured = true;
+
+          if (loadedCarModel) loadedCarModel.visible = false;
+          for (const mesh of rearMirrorMeshes) mesh.visible = false;
+          flakes.visible = false;
+          nearFlakes.visible = false;
+          groundDrift.visible = false;
+
           for (const view of mirrorViews) {
+            if (!view || !view.camera || !view.target || !view.target.isWebGLRenderTarget) continue;
             renderer.setRenderTarget(view.target);
             renderer.clear(true, true, true);
             renderer.render(scene, view.camera);
           }
+        } catch (error) {
+          // Fail open: preserve the playable cockpit and main camera even when a
+          // WebGL mirror target or mirror camera becomes invalid.
+          mirrorRenderingDisabled = true;
+          if (!mirrorRenderErrorReported) {
+            mirrorRenderErrorReported = true;
+            console.error('[DALNIY SEVER] Rear-view mirror pass disabled after render error; main scene remains active.', error);
+          }
         } finally {
-          rearMirrorMeshes.forEach((mesh, index) => { mesh.visible = visibility[index]; });
-          if (loadedCarModel) loadedCarModel.visible = carModelVisible;
-          flakes.visible = snowVisibility[0];
-          nearFlakes.visible = snowVisibility[1];
-          groundDrift.visible = snowVisibility[2];
-          renderer.setRenderTarget(previousTarget);
+          if (stateCaptured) {
+            rearMirrorMeshes.forEach((mesh, index) => { mesh.visible = visibility[index]; });
+            if (loadedCarModel) loadedCarModel.visible = carModelVisible;
+            flakes.visible = snowVisibility[0];
+            nearFlakes.visible = snowVisibility[1];
+            groundDrift.visible = snowVisibility[2];
+            try { renderer.setRenderTarget(previousTarget); }
+            catch (restoreError) {
+              mirrorRenderingDisabled = true;
+              if (!mirrorRenderErrorReported) {
+                mirrorRenderErrorReported = true;
+                console.error('[DALNIY SEVER] Could not restore the main render target after mirror pass.', restoreError);
+              }
+            }
+          }
+          mirrorRenderInProgress = false;
         }
       }
 
