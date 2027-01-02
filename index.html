@@ -3113,8 +3113,11 @@
         let pixelRatio;
         if (resolutionMode === '1920') pixelRatio = Math.min(1920 / width, 1080 / height);
         else if (resolutionMode === '1280') pixelRatio = Math.min(1280 / width, 720 / height);
+        else if (inputDevice === 'phone') pixelRatio = Math.min(window.devicePixelRatio || 1, highQuality ? 1.75 : 1.50);
         else pixelRatio = Math.min(window.devicePixelRatio || 1, highQuality ? 1.30 : 1.08);
-        pixelRatio = clamp(pixelRatio * adaptivePerformanceScale, .55, 1.35);
+        // Keep mobile rendering crisp: adaptive scaling may reduce performance, but not below 0.88x on phones.
+        const adaptiveFloor = inputDevice === 'phone' ? .88 : .55;
+        pixelRatio = clamp(pixelRatio * Math.max(adaptivePerformanceScale, adaptiveFloor), adaptiveFloor, inputDevice === 'phone' ? 1.75 : 1.35);
         renderer.setPixelRatio(pixelRatio);
         renderer.setSize(width, height);
         camera.aspect = width / height;
@@ -3716,6 +3719,7 @@
       // ---------------------------------------------------------------------
       $('choosePhone').addEventListener('click', () => {
         inputDevice = 'phone'; mobileControlsActive = true;
+        applyGraphicsSettings();
         $('deviceChoice').style.display = 'none'; $('menu').style.display = 'flex';
       });
       $('chooseComputer').addEventListener('click', () => {
