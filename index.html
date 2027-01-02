@@ -724,6 +724,15 @@
         root.traverse((obj) => {
           if (!obj.isMesh) return;
           obj.updateMatrixWorld(true);
+          const treeGeometry = obj.geometry.clone();
+          if (!treeGeometry.index) {
+            const smoothGeometry = mergeVertices(treeGeometry, 1e-4);
+            smoothGeometry.computeVertexNormals();
+            obj.geometry = smoothGeometry;
+          } else {
+            treeGeometry.computeVertexNormals();
+            obj.geometry = treeGeometry;
+          }
           const materials = Array.isArray(obj.material) ? obj.material.map(snowyTreeMaterial) : snowyTreeMaterial(obj.material || new THREE.MeshStandardMaterial({ color: 0x536052 }));
           entries.push({ geometry: obj.geometry, material: materials, matrix: obj.matrixWorld.clone() });
         });
