@@ -211,6 +211,7 @@
   <script type="module">
     import * as THREE from 'three';
     import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+    import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
     import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
     import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
     import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
@@ -488,13 +489,75 @@
         clearcoat: 0.18, clearcoatRoughness: 0.28
       });
 
+      // Real CC0 PBR winter surfaces: packed-snow tyre tracks on the road and fresh snow on banks.
+      // Canvas textures remain as a fast fallback if the remote KTX2 files or Basis transcoder fail.
+      const winterPbrLoader = new KTX2Loader()
+        .setTranscoderPath('https://unpkg.com/three@0.160.0/examples/jsm/libs/basis/')
+        .detectSupport(renderer);
+      const configureTiling = (texture, repeatU, repeatV, colorSpace) => {
+        texture.colorSpace = colorSpace;
+        texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+        texture.repeat.set(repeatU, repeatV);
+        texture.anisotropy = MAX_ANISOTROPY;
+        texture.minFilter = THREE.LinearMipmapLinearFilter;
+        texture.magFilter = THREE.LinearFilter;
+        texture.needsUpdate = true;
+        return texture;
+      };
+      async function loadWinterPBR() {
+        const base = 'https://tevy.dev/materials/';
+        const files = await Promise.all([
+          winterPbrLoader.loadAsync(base + 'packed-snow-road/v1/color-2k.ktx2'),
+          winterPbrLoader.loadAsync(base + 'packed-snow-road/v1/normal-2k.ktx2'),
+          winterPbrLoader.loadAsync(base + 'packed-snow-road/v1/orm-2k.ktx2'),
+          winterPbrLoader.loadAsync(base + 'snow/v1/color-2k.ktx2'),
+          winterPbrLoader.loadAsync(base + 'snow/v1/normal-2k.ktx2'),
+          winterPbrLoader.loadAsync(base + 'snow/v1/orm-2k.ktx2')
+        ]);
+        const [roadColor, roadNormal, roadOrm, snowColor, snowNormal, snowOrm] = files;
+        configureTiling(roadColor, 1, trackLength / 4.0, THREE.SRGBColorSpace);
+        configureTiling(roadNormal, 1, trackLength / 4.0, THREE.NoColorSpace);
+        configureTiling(roadOrm, 1, trackLength / 4.0, THREE.NoColorSpace);
+        roadMaterial.map = roadColor;
+        roadMaterial.normalMap = roadNormal;
+        roadMaterial.normalScale.set(0.68, 0.68);
+        roadMaterial.bumpMap = null;
+        roadMaterial.roughnessMap = roadOrm;
+        roadMaterial.metalnessMap = roadOrm;
+        roadMaterial.color.setHex(0xffffff);
+        roadMaterial.roughness = 0.92;
+        roadMaterial.metalness = 0.04;
+        roadMaterial.clearcoat = 0.10;
+        roadMaterial.needsUpdate = true;
+
+        configureTiling(snowColor, BANK_WIDTH / 2.0, trackLength / 2.0, THREE.SRGBColorSpace);
+        configureTiling(snowNormal, BANK_WIDTH / 2.0, trackLength / 2.0, THREE.NoColorSpace);
+        configureTiling(snowOrm, BANK_WIDTH / 2.0, trackLength / 2.0, THREE.NoColorSpace);
+        snowBankMaterial.map = snowColor;
+        snowBankMaterial.normalMap = snowNormal;
+        snowBankMaterial.normalScale.set(0.48, 0.48);
+        snowBankMaterial.bumpMap = null;
+        snowBankMaterial.roughnessMap = snowOrm;
+        snowBankMaterial.metalnessMap = snowOrm;
+        snowBankMaterial.color.setHex(0xffffff);
+        snowBankMaterial.roughness = 0.97;
+        snowBankMaterial.metalness = 0.0;
+        snowBankMaterial.needsUpdate = true;
+        console.info('Loaded CC0 packed-snow road and fresh-snow PBR texture sets.');
+      }
+      loadWinterPBR().catch((error) => {
+        console.warn('Winter PBR texture download failed; procedural fallback textures remain active.', error);
+      });
+
+
       {
         const positions = [], uvs = [], indices = [];
         for (let i = 0; i < TRACK_SAMPLES; i++) {
           const p = trackPoints[i], tangent = trackTangents[i];
           const nx = -tangent.z, nz = tangent.x, half = halfRoadAt(i);
           positions.push(p.x + nx * half, 0.012, p.z + nz * half, p.x - nx * half, 0.012, p.z - nz * half);
-          uvs.push(0, i * 0.035, 1, i * 0.035);
+          const roadV = i * trackLength / TRACK_SAMPLES / 4.0;
+          uvs.push(0, roadV, 1, roadV);
         }
         for (let i = 0; i < TRACK_SAMPLES; i++) {
           const next = (i + 1) % TRACK_SAMPLES;
@@ -513,8 +576,9 @@
       const BANK_HEIGHT = 0.30;
       const BANK_MAX_Y = 0.30;
       const bankDeformers = [];
+      let snowBankMaterial = null;
       {
-        const material = new THREE.MeshPhysicalMaterial({
+        const material = snowBankMaterial = new THREE.MeshPhysicalMaterial({
           map: snowTextures.color, bumpMap: snowTextures.bump, bumpScale: 0.095,
           color: 0xe8eef4, roughness: 0.96, clearcoat: 0.025
         });
@@ -630,9 +694,14 @@
               const x = p.x + nx * side * distance + t.x * along + rand(-0.55, 0.55);
               const z = p.z + nz * side * distance + t.z * along + rand(-0.55, 0.55);
               if (!isTreeClearOfRoad(x, z)) continue;
+              const scaleHeight = rand(5.1, 9.2);
               spots.push({
                 x, z,
-                scaleHeight: rand(5.1, 9.2), rotation: rand(0, Math.PI * 2), radius: rand(0.62, 0.95), canopyRadius: rand(1.25, 1.65)
+                scaleHeight,
+                rotation: rand(0, Math.PI * 2),
+                radius: rand(0.45, 0.68),
+                // A realistic 10.48 m spruce is ~5.45 m wide; use the scaled branch envelope.
+                canopyRadius: 2.72 * (scaleHeight / 10.479)
               });
             }
           }
@@ -975,7 +1044,7 @@
         camera.position.copy(position);
         camera.rotation.set(-.018, yaw, 0);
         carChassis.add(camera);
-        const target = new THREE.WebGLRenderTarget(512, 256, {
+        const target = new THREE.WebGLRenderTarget(1024, 512, {
           minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter,
           format: THREE.RGBAFormat, depthBuffer: true, stencilBuffer: false,
           samples: 4
@@ -1467,10 +1536,11 @@
         carChassis.updateMatrixWorld(true);
 
         const groupBox = new THREE.Box3();
-        for (const m of meshes) {
-          groupBox.expandByObject(m);
-        }
-        const worldCenter = groupBox.getCenter(new THREE.Vector3());
+        for (const m of meshes) groupBox.expandByObject(m);
+        // Pivot at the real steering-wheel rim (Object_264), not the bounding-box centre of the column.
+        const rimMesh = meshes.find((mesh) => mesh.name === 'Object_264') || meshes[0];
+        const pivotBox = rimMesh ? new THREE.Box3().setFromObject(rimMesh) : groupBox;
+        const worldCenter = pivotBox.getCenter(new THREE.Vector3());
         const localCenter = carChassis.worldToLocal(worldCenter.clone());
 
         const pivot = new THREE.Group();
@@ -1609,7 +1679,6 @@
           obj.receiveShadow = true;
           const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
           const meshName = obj.name.toLowerCase();
-          let smoothCabinGeometry = false;
           mats.forEach((mat) => {
             if (!mat) return;
             const textureSlots = ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'emissiveMap', 'bumpMap', 'alphaMap', 'lightMap', 'displacementMap'];
@@ -1617,37 +1686,29 @@
               const texture = mat[slot];
               if (texture && texture.isTexture) texture.anisotropy = MAX_ANISOTROPY;
             }
-            if (mat.isMeshStandardMaterial || mat.isMeshPhysicalMaterial) {
-              mat.envMapIntensity = Math.min(mat.envMapIntensity ?? 0.82, 0.92);
-            }
+            if (!(mat.isMeshStandardMaterial || mat.isMeshPhysicalMaterial)) return;
+            mat.envMapIntensity = Math.min(mat.envMapIntensity ?? 0.82, 0.92);
             const matName = (mat.name || '').toLowerCase();
-            if (mat.isMeshStandardMaterial || mat.isMeshPhysicalMaterial) {
-              const isCabinPlastic = /dash|interior|cabin|plastic|trim|console|panel|seat|steer|wheel|upholstery|обив/i.test(meshName + ' ' + matName);
-              const isCabinFabric = /seat|upholstery|cloth|fabric|обив|сиден/i.test(meshName + ' ' + matName);
-              if (isCabinPlastic) {
-                smoothCabinGeometry = true;
-                mat.flatShading = false;
-                mat.needsUpdate = true;
-                mat.roughness = isCabinFabric ? Math.max(mat.roughness ?? 0.88, 0.86) : clamp(mat.roughness ?? 0.60, 0.54, 0.70);
-                mat.metalness = Math.min(mat.metalness ?? 0.05, 0.08);
-                if (mat.isMeshPhysicalMaterial) { mat.clearcoat = isCabinFabric ? 0.0 : 0.08; mat.clearcoatRoughness = 0.52; }
-              } else if (mat.isMeshPhysicalMaterial) {
-                mat.clearcoat = Math.max(mat.clearcoat ?? 0.65, 0.65);
-                mat.clearcoatRoughness = Math.min(mat.clearcoatRoughness ?? 0.22, 0.24);
-              }
+            const semantic = meshName + ' ' + matName;
+            const isUpholstery = /chairs|seat|upholstery|cloth|fabric|сиден|обив/i.test(semantic);
+            const isDoorTrim = /doorcards|salon[1-6]/i.test(semantic);
+            const isCabinPlastic = /dash|interior|cabin|plastic|trim|console|panel|steer|wheel|торпед|пластик/i.test(semantic);
+            if (isUpholstery || isDoorTrim) {
+              // Keep imported GLB normals and the original fabric grain; only correct the physical response.
+              mat.roughness = isUpholstery ? 0.96 : 0.89;
+              mat.metalness = 0.0;
+              if (mat.isMeshPhysicalMaterial) { mat.clearcoat = 0.0; mat.clearcoatRoughness = 1.0; }
+              mat.needsUpdate = true;
+            } else if (isCabinPlastic) {
+              mat.roughness = Math.max(mat.roughness ?? 0.74, 0.70);
+              mat.metalness = Math.min(mat.metalness ?? 0.04, 0.035);
+              if (mat.isMeshPhysicalMaterial) { mat.clearcoat = 0.04; mat.clearcoatRoughness = 0.62; }
+              mat.needsUpdate = true;
+            } else if (mat.isMeshPhysicalMaterial) {
+              mat.clearcoat = Math.max(mat.clearcoat ?? 0.18, 0.18);
+              mat.clearcoatRoughness = Math.max(mat.clearcoatRoughness ?? 0.32, 0.30);
             }
           });
-          if (smoothCabinGeometry && obj.geometry?.isBufferGeometry) {
-            // Work on a private geometry copy to avoid changing other GLB meshes sharing this buffer.
-            const cabinGeometry = obj.geometry.clone();
-            if (!cabinGeometry.index) {
-              obj.geometry = mergeVertices(cabinGeometry, 1e-4);
-            } else {
-              cabinGeometry.computeVertexNormals();
-              obj.geometry = cabinGeometry;
-            }
-            obj.geometry.computeVertexNormals();
-          }
           let objectId = null;
           let objectNode = null;
           let semanticNames = '';
@@ -2156,98 +2217,113 @@
       }
 
       // ---------------------------------------------------------------------
-      // Physics: 1080 kg rear-drive ВАЗ-2105.
-      // ---------------------------------------------------------------------
+      // Physics: rear-drive VAZ-2105 with a dynamic single-track tyre model.
       const PHYSICS = {
-        mass: 1080, wheelbase: 2.42, maxSteer: .64, maxForward: 43.1,
-        engineForce: 2650, brakeForce: 6200,
-        rollingDrag: .25, airDrag: .0048, lateralGrip: 1.72, handbrakeGrip: .26
+        mass: 1080, wheelbase: 2.42, frontAxle: 1.07, rearAxle: 1.35,
+        cgHeight: 0.48, yawInertia: 1680, maxSteer: 0.58, maxForward: 43.1,
+        engineForce: 2600, brakeForce: 6200, rollingDrag: 150, airDrag: 0.38,
+        corneringFront: 34000, corneringRear: 36500
       };
       const GEAR_TOPS = [0, 11.67, 22.2, 31.9, 43.1];
-      const GEAR_TORQUE_MULT = [0, 1.45, 1.18, 0.92, 0.72];
+      const GEAR_TORQUE_MULT = [0, 1.42, 1.12, 0.88, 0.72];
 
       function updatePhysics(dt) {
         const forwardThrottle = (keys.KeyW || keys.ArrowUp) ? 1 : 0;
         const brakeInput = (keys.KeyS || keys.ArrowDown) ? 1 : 0;
         const steerInput = ((keys.KeyA || keys.ArrowLeft) ? 1 : 0) - ((keys.KeyD || keys.ArrowRight) ? 1 : 0);
         const handbrake = !!keys.Space;
-
         const forward = forwardOf(state.heading), right = rightOf(state.heading);
         let vLong = state.vel.x * forward.x + state.vel.y * forward.y;
         let vLat = state.vel.x * right.x + state.vel.y * right.y;
         const speedAbs = Math.abs(vLong);
+        const travelSign = vLong < -0.2 ? -1 : 1;
         const reverseThrottle = !!brakeInput && vLong <= 0.35 && !forwardThrottle;
         const throttle = forwardThrottle || reverseThrottle ? 1 : 0;
         const brake = !!brakeInput && !reverseThrottle;
-        state.throttle = throttle; state.brake = brake; state.handbrake = handbrake;
+        state.throttle = throttle;
+        state.brake = brake;
+        state.handbrake = handbrake;
 
-        if (speedAbs < 0.35 && state.gear !== 1) {
-          state.gear = 1;
-        }
-
-        const gearTop = GEAR_TOPS[state.gear] || 11.67;
-        const wheelRpm = 850 + (speedAbs / gearTop) * 5350;
-        const rpmTarget = clamp(wheelRpm + throttle * 160, 850, 6500);
-        state.rpm += (rpmTarget - state.rpm) * Math.min(1, dt * (throttle ? 7.5 : 5.5));
+        if (speedAbs < 0.35 && state.gear !== 1) state.gear = 1;
+        const gearTop = GEAR_TOPS[state.gear] || GEAR_TOPS[1];
+        const speedRatio = clamp(speedAbs / gearTop, 0, 1);
+        const rpmTarget = clamp(850 + speedRatio * 5350 + throttle * 2400 * (1 - speedRatio), 850, 6500);
+        state.rpm += (rpmTarget - state.rpm) * Math.min(1, dt * (throttle ? 5.2 : 3.6));
         state.lastThrottle = throttle;
 
-        if (!reverseThrottle && state.gear === 1 && state.rpm >= 5800 && speedAbs >= GEAR_TOPS[1] * 0.92) {
+        if (!reverseThrottle && state.gear === 1 && state.rpm >= 5850 && speedAbs >= GEAR_TOPS[1] * 0.90) {
           setGear(2);
-          state.rpm = clamp(850 + (speedAbs / GEAR_TOPS[2]) * 5350, 2600, 5200);
-        } else if (!reverseThrottle && state.gear > 1 && state.gear < 4 && state.rpm >= 5850 && speedAbs >= gearTop * 0.92) {
+          state.rpm = Math.max(2800, state.rpm - 1350);
+        } else if (!reverseThrottle && state.gear > 1 && state.gear < 4 && state.rpm >= 5900 && speedAbs >= gearTop * 0.90) {
           setGear(state.gear + 1);
-          const nextTop = GEAR_TOPS[state.gear];
-          state.rpm = clamp(850 + (speedAbs / nextTop) * 5350, 2600, 5200);
-        } else if (!reverseThrottle && state.gear > 1 && state.rpm < 2500) {
+          state.rpm = Math.max(2600, state.rpm - 1450);
+        } else if (!reverseThrottle && state.gear > 1 && state.rpm < 2350 && throttle < 0.2) {
           setGear(state.gear - 1);
-          const prevTop = GEAR_TOPS[state.gear];
-          state.rpm = clamp(850 + (speedAbs / prevTop) * 5350, 2600, 5700);
+          state.rpm = Math.min(5700, state.rpm + 750);
         }
 
-        const activeGearTop = GEAR_TOPS[state.gear] || 11.67;
-        const gearTorque = GEAR_TORQUE_MULT[state.gear] || 1.0;
+        const activeGearTop = GEAR_TOPS[state.gear] || GEAR_TOPS[1];
+        const gearTorque = GEAR_TORQUE_MULT[state.gear] || 1;
         const rpmBand = clamp((state.rpm - 850) / 4800, 0, 1);
-        const torqueCurve = .62 + .38 * Math.sin(rpmBand * Math.PI * .78);
-        const speedHeadroom = clamp((activeGearTop - speedAbs) / Math.max(2.0, activeGearTop * .10), 0, 1);
-        const driveAccel = (PHYSICS.engineForce / PHYSICS.mass) * gearTorque * torqueCurve * (.25 + .75 * speedHeadroom);
+        const torqueCurve = 0.68 + 0.32 * Math.sin(rpmBand * Math.PI * 0.78);
+        const speedHeadroom = clamp((activeGearTop - speedAbs) / Math.max(2.0, activeGearTop * 0.08), 0, 1);
+        const driveDemand = throttle
+          ? PHYSICS.engineForce * gearTorque * torqueCurve * (0.22 + 0.78 * speedHeadroom) * (reverseThrottle ? -0.56 : 1)
+          : 0;
 
-        if (throttle) {
-          if (reverseThrottle) vLong = Math.max(-7.2, vLong - driveAccel * 0.62 * dt);
-          else vLong += driveAccel * dt;
-          vLong = Math.min(vLong, activeGearTop);
-        } else {
-          const drag = PHYSICS.rollingDrag + PHYSICS.airDrag * speedAbs * speedAbs;
-          vLong -= Math.sign(vLong) * drag * dt;
-        }
-        if (brake) {
-          const brakeDecel = PHYSICS.brakeForce / PHYSICS.mass;
-          if (vLong > .2) vLong = Math.max(0, vLong - brakeDecel * dt);
-          else if (vLong < -.2) vLong = Math.min(0, vLong + brakeDecel * dt);
-        }
-        if (handbrake) vLong -= Math.sign(vLong) * .48 * dt;
-        vLong = clamp(vLong, -9.0, PHYSICS.maxForward);
+        // Packed snow is inconsistent: firm tyre-polished tracks alternate with colder loose patches.
+        const icePattern = 0.5 + 0.5 * Math.sin(state.distance * 0.017 + Math.sin(state.distance * 0.004) * 1.35);
+        const currentOffset = Math.abs(signedTrackOffset(state.nearestIndex, state.pos));
+        const onShoulder = currentOffset > halfRoadAt(state.nearestIndex) - 0.05;
+        const surfaceMu = onShoulder ? 0.29 : 0.34 + 0.14 * icePattern;
+        const rearMu = handbrake ? Math.min(surfaceMu, 0.13) : surfaceMu;
 
-        const speedFactor = clamp(speedAbs / 4.0, 0, 1);
-        const steerTarget = steerInput * PHYSICS.maxSteer * (0.35 + .65 * speedFactor);
-        state.steerAngle += (steerTarget - state.steerAngle) * Math.min(1, dt * 9.5);
-        const speedSteerFade = 1 - clamp(speedAbs / 62, 0, .38);
+        const dragForce = PHYSICS.rollingDrag * (speedAbs > 0.12 ? 1 : 0) + PHYSICS.airDrag * vLong * Math.abs(vLong);
+        const brakeDemand = brake ? PHYSICS.brakeForce : 0;
+        const estimatedAx = (driveDemand * travelSign - Math.sign(vLong) * brakeDemand - dragForce) / PHYSICS.mass;
+        const weightTransfer = PHYSICS.mass * estimatedAx * PHYSICS.cgHeight / PHYSICS.wheelbase;
+        const totalLoad = PHYSICS.mass * 9.81;
+        const frontLoad = clamp(totalLoad * 0.52 - weightTransfer, totalLoad * 0.27, totalLoad * 0.73);
+        const rearLoad = totalLoad - frontLoad;
 
-        const powerOversteer = (throttle > 0.2 && Math.abs(steerInput) > 0 && speedAbs > 2.2)
-          ? (reverseThrottle ? 1.24 : state.gear === 1 ? 1.48 : state.gear === 2 ? 1.36 : 1.20) : 1.0;
+        const lowSpeedTireBlend = smoothstep(0.7, 3.2, speedAbs);
+        const slipDenominator = Math.max(1.4, speedAbs);
+        const yawRate = state.angularVel;
+        const alphaFront = (travelSign * state.steerAngle) -
+          Math.atan2(vLat + PHYSICS.frontAxle * yawRate * travelSign, slipDenominator);
+        const alphaRear = -Math.atan2(vLat - PHYSICS.rearAxle * yawRate * travelSign, slipDenominator);
+        const smoothTireForce = (slipAngle, corneringStiffness, maxForce) => {
+          if (maxForce <= 1) return 0;
+          return Math.tanh((slipAngle * corneringStiffness * lowSpeedTireBlend) / maxForce) * maxForce;
+        };
+        const frontMax = surfaceMu * frontLoad;
+        const rearMax = rearMu * rearLoad;
+        const frontLateral = smoothTireForce(alphaFront, PHYSICS.corneringFront, frontMax);
+        const rearLateral = smoothTireForce(alphaRear, PHYSICS.corneringRear, rearMax);
+        const frontLongBudget = Math.sqrt(Math.max(0, frontMax * frontMax - frontLateral * frontLateral));
+        const rearLongBudget = Math.sqrt(Math.max(0, rearMax * rearMax - rearLateral * rearLateral));
 
-        let desiredYawRate = (vLong / PHYSICS.wheelbase) * Math.tan(state.steerAngle) * .78 * speedSteerFade * powerOversteer;
-        if (handbrake) desiredYawRate *= 1.52;
-        desiredYawRate = clamp(desiredYawRate, -1.55, 1.55);
-        state.angularVel += (desiredYawRate - state.angularVel) * Math.min(1, dt * (handbrake ? 3.5 : 5.2));
-        state.angularVel *= Math.pow(handbrake ? .998 : .988, dt * 60);
+        const frontBrake = brake
+          ? -Math.sign(vLong) * Math.min(brakeDemand * 0.72, frontLongBudget)
+          : 0;
+        const rearBrake = brake
+          ? -Math.sign(vLong) * Math.min(brakeDemand * 0.28, rearLongBudget)
+          : 0;
+        const handbrakeForce = handbrake && speedAbs > 0.2
+          ? -Math.sign(vLong) * Math.min(2600, rearLongBudget * 0.92)
+          : 0;
+        const rearLongitudinal = clamp(driveDemand + rearBrake + handbrakeForce, -rearLongBudget, rearLongBudget);
+        const longitudinalAccel = (frontBrake + rearLongitudinal - dragForce) / PHYSICS.mass + yawRate * vLat;
+        const lateralAccel = (frontLateral + rearLateral) / PHYSICS.mass - yawRate * vLong;
+        const yawAccel = (PHYSICS.frontAxle * frontLateral - PHYSICS.rearAxle * rearLateral) / PHYSICS.yawInertia;
 
-        vLat -= vLong * state.angularVel * dt;
-        const speedGrip = lerp(1.02, PHYSICS.lateralGrip, smoothstep(4, 28, speedAbs));
-        const grip = handbrake ? PHYSICS.handbrakeGrip : speedGrip;
-        vLat *= Math.exp(-grip * dt);
+        vLong = clamp(vLong + longitudinalAccel * dt, -9.0, PHYSICS.maxForward);
+        vLat += lateralAccel * dt;
+        state.angularVel = clamp((state.angularVel + yawAccel * dt) * Math.exp(-0.035 * dt), -2.0, 2.0);
+        state.steerAngle += (steerInput * PHYSICS.maxSteer * (1 - 0.52 * smoothstep(4, 34, speedAbs)) - state.steerAngle) * Math.min(1, dt * 7.5);
         state.slip = vLat;
-        if (Math.abs(vLat) > 2.0 && speedAbs > 5.5) state.driftSeconds += dt;
-        else state.driftSeconds = Math.max(0, state.driftSeconds - dt * 1.8);
+        if (Math.abs(vLat) > 1.65 && speedAbs > 4.5) state.driftSeconds += dt;
+        else state.driftSeconds = Math.max(0, state.driftSeconds - dt * 1.5);
 
         state.heading += state.angularVel * dt;
         const newForward = forwardOf(state.heading), newRight = rightOf(state.heading);
@@ -2257,7 +2333,6 @@
         const oldPosition = state.pos.clone();
         state.pos.x += state.vel.x * dt;
         state.pos.z += state.vel.y * dt;
-
         const previousIndex = state.nearestIndex;
         const nearest = findNearestTrackIndex(state.pos);
         state.previousIndex = previousIndex; state.nearestIndex = nearest;
@@ -2349,13 +2424,13 @@
           const entry = wiperPivots[i];
           const pivot = entry.pivot;
           const sideDirection = entry.side < 0 ? 1 : -1;
-          const cycleDuration = wipersManual ? 1.18 : 1.62;
+          const cycleDuration = wipersManual ? 1.38 : 2.05;
           const cycle = ((wiperPhase / cycleDuration + (entry.index % 2) * 0.10) % 1 + 1) % 1;
-          const sweep = cycle < 0.43 ? (cycle / 0.43) : (1 - (cycle - 0.43) / 0.57);
-          const easedSweep = sweep * sweep * (3 - 2 * sweep);
-          const targetAngle = wipersActive ? easedSweep * .56 * sideDirection : 0;
+          const sweep = cycle < 0.43 ? (cycle / 0.43) : cycle < 0.50 ? 1 : cycle < 0.93 ? 1 - ((cycle - 0.50) / 0.43) : 0;
+          const easedSweep = sweep;
+          const targetAngle = wipersActive ? easedSweep * .64 * sideDirection : 0;
           const targetRotation = new THREE.Quaternion().setFromAxisAngle(wiperAxis, targetAngle);
-          pivot.quaternion.slerp(targetRotation, Math.min(1, dt * 15));
+          pivot.quaternion.copy(targetRotation);
         }
 
         for (const wheel of wheelVisuals) {
@@ -2973,6 +3048,23 @@
             nightEnvironmentLampOrbs.push(orb);
           }
           refreshNightEnvironment(true);
+          const skyLoader = new THREE.TextureLoader();
+          skyLoader.setCrossOrigin('anonymous');
+          skyLoader.load(
+            'https://tevy.dev/skies/northern-lights/v1/2k.jpg',
+            (skyTexture) => {
+              skyTexture.mapping = THREE.EquirectangularReflectionMapping;
+              skyTexture.colorSpace = THREE.SRGBColorSpace;
+              skyTexture.anisotropy = MAX_ANISOTROPY;
+              scene.background = skyTexture;
+              nightEnvironmentScene.background = skyTexture;
+              nightEnvironmentClock = 10;
+              refreshNightEnvironment(true);
+              console.info('Loaded CC0 Yakutia night-sky environment map.');
+            },
+            undefined,
+            (skyError) => console.warn('Remote night sky unavailable; keeping procedural night dome.', skyError)
+          );
         } catch (error) {
           console.warn('Procedural PMREM environment unavailable; standard scene lighting remains active.', error);
           if (nightEnvironmentTarget) nightEnvironmentTarget.dispose();
@@ -3265,7 +3357,7 @@
         if (progress.total) $('loadingNote').textContent = `ВАЗ-2105 · ${Math.round(progress.loaded / progress.total * 100)}%`;
       }, () => { $('loadingNote').textContent = 'ПРОЦЕДУРНАЯ МОДЕЛЬ · GLB НЕ НАЙДЕНА'; });
 
-      loader.load('snowy_pine_tree.glb', (gltf) => {
+      const installForestModel = (gltf, assetLabel) => {
         try {
           setupTreeModel(gltf);
           const remove = [];
@@ -3279,9 +3371,25 @@
           for (const obj of remove) scene.remove(obj);
           for (const geometry of geometries) geometry.dispose();
           for (const material of materials) material.dispose();
+          console.info('Forest model loaded:', assetLabel);
           updateVehicleLoadStatus();
-        } catch (error) { console.warn('snowy_pine_tree.glb setup failed; procedural forest remains active.', error); }
-      }, undefined, () => {});
+        } catch (error) {
+          console.warn('Forest model setup failed; procedural forest remains active.', assetLabel, error);
+        }
+      };
+      // CC0 Snowy Norway Spruce, LOD2 (1,223 triangles) from Tevy; the bundled 194-triangle cone is only fallback.
+      loader.load('https://tevy.dev/models/snowy-spruce/v1/lod2.glb',
+        (gltf) => installForestModel(gltf, 'Snowy Norway Spruce LOD2'),
+        undefined,
+        (error) => {
+          console.warn('Remote snowy spruce unavailable; using bundled fallback tree.', error);
+          loader.load('snowy_pine_tree.glb',
+            (gltf) => installForestModel(gltf, 'bundled fallback'),
+            undefined,
+            (fallbackError) => console.warn('Bundled tree also failed; procedural forest remains active.', fallbackError)
+          );
+        }
+      );
 
       // ---------------------------------------------------------------------
       // Main loop.
