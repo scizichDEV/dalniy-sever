@@ -220,7 +220,8 @@ def patch_html(src,dst):
         });
       }
 
-"""    h=h[:a]+mirror_code+h[b:]
+"""
+    h=h[:a]+mirror_code+h[b:]
     a=h.index("      function setupWipers(candidateNodes) {")
     b=h.index("      function bindSteeringMeshGroup(",a)
     wiper_code = """      function setupWipers(model) {
