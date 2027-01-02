@@ -2431,6 +2431,7 @@
         state.gear = 1; state.rpm = 850;
         state.shake = 1.4; playImpact();
         closeRadioMenu();
+        $('mobileControls').style.display = 'none';
         $('crashOverlay').style.display = 'flex';
       }
       function repeatCorner() {
@@ -2443,11 +2444,13 @@
           lap: snapshot.lap, elapsed: snapshot.elapsed, running: true, paused: false, crashed: false, finished: false
         });
         state.shake = .45; $('crashOverlay').style.display = 'none';
+        $('mobileControls').style.display = mobileControlsActive ? 'block' : 'none';
         history.length = Math.max(0, history.indexOf(snapshot));
       }
       function finishRun() {
         state.running = false; state.finished = true;
         $('finishText').textContent = `Время: ${fmtTime(state.elapsed)} · дистанция ${Math.round(state.distance)} м`;
+        $('mobileControls').style.display = 'none';
         $('finishOverlay').style.display = 'flex';
       }
 
