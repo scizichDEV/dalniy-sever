@@ -748,24 +748,35 @@
       function snowyTreeMaterial(source, hasWind = false) {
         const material = source.clone();
         if (material.map) material.map.anisotropy = MAX_ANISOTROPY;
+        // Foliage alpha is rendered as antialiased cutout, not translucent blend.
+        // This keeps needles and twig silhouettes solid and correctly depth-sorted.
+        if (material.transparent || material.opacity < 1 || material.alphaMap) {
+          material.transparent = false;
+          material.opacity = 1;
+          material.alphaTest = Math.max(material.alphaTest || 0, .28);
+          material.alphaToCoverage = true;
+          material.depthWrite = true;
+        }
+        material.side = THREE.DoubleSide;
+        material.envMapIntensity = Math.min(material.envMapIntensity ?? .65, .55);
         material.onBeforeCompile = (shader) => {
           const windDeclarations = hasWind
-            ? '\\nattribute vec4 _wind;\\nuniform float northWindTime;'
+            ? '\nattribute vec4 _wind;\nuniform float northWindTime;'
             : '';
           const windMotion = hasWind
-            ? '\\nfloat windPhase = _wind.g * 6.2831853;\\nfloat branchSway = _wind.r * 0.022 * sin(northWindTime * 1.15 + windPhase);\\nfloat tipFlutter = _wind.b * 0.006 * sin(northWindTime * 7.5 + windPhase * 5.0);\\ntransformed.x += branchSway + tipFlutter;\\ntransformed.z += 0.55 * branchSway - tipFlutter;'
+            ? '\nfloat windPhase = _wind.g * 6.2831853;\nfloat branchSway = _wind.r * 0.022 * sin(northWindTime * 1.15 + windPhase);\nfloat tipFlutter = _wind.b * 0.006 * sin(northWindTime * 7.5 + windPhase * 5.0);\ntransformed.x += branchSway + tipFlutter;\ntransformed.z += 0.55 * branchSway - tipFlutter;'
             : '';
           if (hasWind) shader.uniforms.northWindTime = forestWindTime;
           shader.vertexShader = shader.vertexShader.replace(
-            '#include <common>', '#include <common>\\nvarying vec3 vSnowNormal;' + windDeclarations
+            '#include <common>', '#include <common>\nvarying vec3 vSnowNormal;' + windDeclarations
           );
           shader.vertexShader = shader.vertexShader.replace(
-            '#include <beginnormal_vertex>', '#include <beginnormal_vertex>\\nvSnowNormal = normalize(mat3(modelMatrix) * objectNormal);'
+            '#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nvSnowNormal = normalize(mat3(modelMatrix) * objectNormal);'
           );
           if (hasWind) shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>' + windMotion);
-          shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\\nvarying vec3 vSnowNormal;');
+          shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vSnowNormal;');
           shader.fragmentShader = shader.fragmentShader.replace(
-            '#include <color_fragment>', '#include <color_fragment>\\nfloat snowMask = smoothstep(0.18, 0.78, normalize(vSnowNormal).y);\\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.82,0.89,0.96), snowMask * 0.70);'
+            '#include <color_fragment>', '#include <color_fragment>\nfloat snowMask = smoothstep(0.18, 0.78, normalize(vSnowNormal).y);\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.82,0.89,0.96), snowMask * 0.70);'
           );
         };
         material.customProgramCacheKey = () => 'severny-pine-frost-wind-v2-' + (hasWind ? 'wind' : 'static');
@@ -2341,7 +2352,7 @@
         const forwardThrottle = (keys.KeyW || keys.ArrowUp) ? 1 : 0;
         const brakeInput = (keys.KeyS || keys.ArrowDown) ? 1 : 0;
         const steerInput = ((keys.KeyA || keys.ArrowLeft) ? 1 : 0) - ((keys.KeyD || keys.ArrowRight) ? 1 : 0);
-        const handbrake = !!keys.Space;
+        const handbrake = !!(keys.Space || keys.Handbrake);
         const forward = forwardOf(state.heading), right = rightOf(state.heading);
         let vLong = state.vel.x * forward.x + state.vel.y * forward.y;
         let vLat = state.vel.x * right.x + state.vel.y * right.y;
@@ -3466,6 +3477,7 @@
       }
       window.addEventListener('keydown', (event) => {
         keys[event.code] = true;
+        if (event.code === 'Space') keys.Handbrake = true;
         if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.code)) event.preventDefault();
         if (event.code === 'KeyP' && !event.repeat) { toggleCalibration(); return; }
         if (calibration) {
@@ -3502,7 +3514,10 @@
         if (state.crashed && event.code === 'KeyR') restartRun(state.mode);
         if (state.crashed && event.code === 'KeyT') repeatCorner();
       });
-      window.addEventListener('keyup', (event) => { keys[event.code] = false; });
+      window.addEventListener('keyup', (event) => {
+        keys[event.code] = false;
+        if (event.code === 'Space') keys.Handbrake = false;
+      });
       canvas.addEventListener('mousedown', (event) => {
         if (event.button !== 0 || !state.running || calibration) return;
         mouseDown = true; mouseX = event.clientX; mouseY = event.clientY;
@@ -3515,7 +3530,7 @@
         targetLookPitch = clamp(targetLookPitch - dy * .0035, -.36, .36);
       });
       window.addEventListener('mouseup', () => { mouseDown = false; targetLookYaw = 0; targetLookPitch = 0; });
-      window.addEventListener('blur', () => { for (const key of Object.keys(keys)) keys[key] = false; mouseDown = false; });
+      window.addEventListener('blur', () => { for (const key of Object.keys(keys)) keys[key] = false; keys.Handbrake = false; mouseDown = false; });
 
       $('btnTargetCam').addEventListener('click', () => {
         $('btnTargetCam').classList.add('active');
