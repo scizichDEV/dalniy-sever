@@ -744,16 +744,31 @@
           scene.add(mesh);
         }
       }
-      function snowyTreeMaterial(source) {
+      const forestWindTime = { value: 0 };
+      function snowyTreeMaterial(source, hasWind = false) {
         const material = source.clone();
         if (material.map) material.map.anisotropy = MAX_ANISOTROPY;
         material.onBeforeCompile = (shader) => {
-          shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vSnowNormal;');
-          shader.vertexShader = shader.vertexShader.replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nvSnowNormal = normalize(mat3(modelMatrix) * objectNormal);');
-          shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vSnowNormal;');
-          shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\nfloat snowMask = smoothstep(0.18, 0.78, normalize(vSnowNormal).y);\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.82,0.89,0.96), snowMask * 0.70);');
+          const windDeclarations = hasWind
+            ? '\\nattribute vec4 _wind;\\nuniform float northWindTime;'
+            : '';
+          const windMotion = hasWind
+            ? '\\nfloat windPhase = _wind.g * 6.2831853;\\nfloat branchSway = _wind.r * 0.022 * sin(northWindTime * 1.15 + windPhase);\\nfloat tipFlutter = _wind.b * 0.006 * sin(northWindTime * 7.5 + windPhase * 5.0);\\ntransformed.x += branchSway + tipFlutter;\\ntransformed.z += 0.55 * branchSway - tipFlutter;'
+            : '';
+          if (hasWind) shader.uniforms.northWindTime = forestWindTime;
+          shader.vertexShader = shader.vertexShader.replace(
+            '#include <common>', '#include <common>\\nvarying vec3 vSnowNormal;' + windDeclarations
+          );
+          shader.vertexShader = shader.vertexShader.replace(
+            '#include <beginnormal_vertex>', '#include <beginnormal_vertex>\\nvSnowNormal = normalize(mat3(modelMatrix) * objectNormal);'
+          );
+          if (hasWind) shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>' + windMotion);
+          shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\\nvarying vec3 vSnowNormal;');
+          shader.fragmentShader = shader.fragmentShader.replace(
+            '#include <color_fragment>', '#include <color_fragment>\\nfloat snowMask = smoothstep(0.18, 0.78, normalize(vSnowNormal).y);\\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.82,0.89,0.96), snowMask * 0.70);'
+          );
         };
-        material.customProgramCacheKey = () => 'severny-pine-frost-v1';
+        material.customProgramCacheKey = () => 'severny-pine-frost-wind-v2-' + (hasWind ? 'wind' : 'static');
         material.needsUpdate = true;
         return material;
       }
@@ -837,9 +852,10 @@
             treeGeometry.computeVertexNormals();
             obj.geometry = treeGeometry;
           }
+          const hasWind = !!obj.geometry.attributes._wind;
           const materials = Array.isArray(obj.material)
-            ? obj.material.map(snowyTreeMaterial)
-            : snowyTreeMaterial(obj.material || new THREE.MeshStandardMaterial({ color: 0x536052 }));
+            ? obj.material.map((material) => snowyTreeMaterial(material, hasWind))
+            : snowyTreeMaterial(obj.material || new THREE.MeshStandardMaterial({ color: 0x536052 }), hasWind);
           entries.push({ geometry: obj.geometry, material: materials, matrix: obj.matrixWorld.clone() });
         });
         if (!entries.length || size.y < .5) throw new Error('В GLB ели не найдена вертикальная геометрия');
@@ -3569,7 +3585,7 @@
       // ---------------------------------------------------------------------
       function updateVehicleLoadStatus() {
         const mirrorCounts = rearMirrorMeshes.reduce((acc, mesh) => {
-          const key = mesh.userData.mirrorSurfaceSource === 'GLB' ? 'GLB' : 'LENS';
+          const key = String(mesh.userData.mirrorSurfaceSource || '').startsWith('GLB') ? 'GLB' : 'LENS';
           acc[key] = (acc[key] || 0) + 1;
           return acc;
         }, {});
@@ -3645,6 +3661,7 @@
         lastRenderTimestamp = now;
         const dt = Math.min(.035, Math.max(.001, (now - lastTime) / 1000));
         lastTime = now;
+        forestWindTime.value = now * 0.001;
         if (state.running && !state.paused && !state.crashed && !state.finished) {
           state.elapsed += dt;
           if (calibration) applyCalibration(dt);
