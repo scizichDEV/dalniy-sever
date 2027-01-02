@@ -126,41 +126,92 @@ def patch_html(src,dst):
     b=h.index("      function renderRearMirrors() {",a)
     mirror_code = """      function setupRearMirrors(model) {
         carChassis.updateMatrixWorld(true);
-        const bindStockMirror = (nodeName, label, yaw, fov, cameraOffset) => {
-          const mesh = model.getObjectByName(nodeName);
-          if (!mesh || !mesh.isMesh) {
-            console.error('Required factory mirror glass is missing:', nodeName);
-            return null;
+
+        const findReflectivePane = (root, label) => {
+          const candidates = [];
+          const inspect = (object) => {
+            if (!object || !object.isMesh || !object.geometry) return;
+            const box = localBoxOf(object);
+            if (box.isEmpty()) return;
+            const center = box.getCenter(new THREE.Vector3());
+            const size = box.getSize(new THREE.Vector3());
+            const flatness = Math.min(size.x, size.y) / Math.max(size.z, .001);
+            const area = size.x * size.y;
+            const expected = label === 'interior'
+              ? { x: 0, y: 1.30, z: -.72, width: .32, height: .095 }
+              : { x: label === 'left' ? -.88 : .88, y: 1.15, z: -1.16, width: .21, height: .125 };
+            const positionalError =
+              Math.abs(center.x - expected.x) * 3.2 +
+              Math.abs(center.y - expected.y) * 2.2 +
+              Math.abs(center.z - expected.z) * 1.3;
+            const dimensionError =
+              Math.abs(size.x - expected.width) * .42 +
+              Math.abs(size.y - expected.height) * .52;
+            const panePenalty =
+              (size.z > .085 ? (size.z - .085) * 5 : 0) +
+              (flatness < 4 ? (4 - flatness) * .22 : 0) +
+              (area < .008 ? (.008 - area) * 18 : 0);
+            candidates.push({
+              mesh: object, center, size, flatness, area,
+              score: positionalError + dimensionError + panePenalty
+            });
+          };
+          if (root) root.traverse(inspect);
+
+          // If the named GLB node is a group, select its actual thin glass child.
+          // Never pass a Group or mirror housing to the material-binding function.
+          if (!candidates.length) {
+            for (const entry of allCarMeshes) {
+              const box = localBoxOf(entry.mesh);
+              if (box.isEmpty()) continue;
+              const center = box.getCenter(new THREE.Vector3());
+              const size = box.getSize(new THREE.Vector3());
+              const near = label === 'interior'
+                ? Math.abs(center.x) < .32 && center.y > 1.02 && center.y < 1.56 && center.z > -1.18 && center.z < -.28
+                : center.x * (label === 'left' ? -1 : 1) > .58 && Math.abs(center.x) < 1.42 &&
+                  center.y > .62 && center.y < 1.72 && center.z > -2.22 && center.z < -.22;
+              const thin = Math.min(size.x, size.y) > .045 && Math.max(size.x, size.y) < .78 && size.z < .12;
+              if (near && thin) inspect(entry.mesh);
+            }
           }
-          const box = localBoxOf(mesh);
-          if (box.isEmpty()) {
-            console.error('Factory mirror glass has empty geometry:', nodeName);
-            return null;
+          candidates.sort((left, right) => left.score - right.score);
+          const selected = candidates[0] || null;
+          if (selected) {
+            console.info('Mirror pane candidate', label, selected.mesh.name,
+              'score=', selected.score.toFixed(3),
+              'center=', selected.center.toArray(),
+              'size=', selected.size.toArray(),
+              'flatness=', selected.flatness.toFixed(2),
+              'candidates=', candidates.length);
+          } else {
+            console.error('No actual reflective pane mesh found for', label, root?.name || '(no GLB node)');
           }
-          const center = box.getCenter(new THREE.Vector3());
-          const size = box.getSize(new THREE.Vector3());
-          const cameraPosition = center.clone().add(cameraOffset);
-          const view = createMirrorView(cameraPosition, yaw, label, fov);
-          // IMPORTANT: the render texture is assigned to the real GLB glass mesh.
-          // No extra PlaneGeometry, sprite, HTML canvas or offset overlay is created.
-          applyRearMirrorTexture(mesh, view);
-          mesh.userData.factoryMirrorGlass = true;
-          console.info('Factory mirror bound:', nodeName,
-            'center=', center.toArray(), 'size=', size.toArray(), 'view=', label);
-          return { mesh, view, center, size };
+          return selected;
         };
 
-        const interior = bindStockMirror(
+        const bind = (nodeName, label, yaw, fov, cameraOffset) => {
+          const root = model.getObjectByName(nodeName);
+          const pane = findReflectivePane(root, label);
+          if (!pane) return null;
+          const cameraPosition = pane.center.clone().add(cameraOffset);
+          const view = createMirrorView(cameraPosition, yaw, label, fov);
+          applyRearMirrorTexture(pane.mesh, view);
+          pane.mesh.userData.factoryMirrorGlass = true;
+          pane.mesh.userData.mirrorContainerName = nodeName;
+          return { ...pane, view };
+        };
+
+        const interior = bind(
           'MirrorGlass_Interior', 'interior', Math.PI, 82, new THREE.Vector3(0, 0, .035)
         );
-        const left = bindStockMirror(
+        const left = bind(
           'MirrorGlass_Driver', 'left', 2.66, 76, new THREE.Vector3(.026, 0, 0)
         );
-        const right = bindStockMirror(
+        const right = bind(
           'MirrorGlass_Passenger', 'right', -2.66, 76, new THREE.Vector3(-.026, 0, 0)
         );
 
-        if (!interior) console.error('Interior mirror disabled instead of creating a floating fallback screen.');
+        if (!interior) console.error('Interior mirror disabled instead of showing a black or floating overlay.');
         if (!left) console.warn('Driver side mirror glass was not found in the corrected GLB.');
         if (!right) console.warn('Passenger side mirror glass was not found in the corrected GLB.');
         console.info('Factory mirror system:', {
@@ -169,8 +220,7 @@ def patch_html(src,dst):
         });
       }
 
-""" 
-    h=h[:a]+mirror_code+h[b:]
+"""    h=h[:a]+mirror_code+h[b:]
     a=h.index("      function setupWipers(candidateNodes) {")
     b=h.index("      function bindSteeringMeshGroup(",a)
     wiper_code = """      function setupWipers(model) {
