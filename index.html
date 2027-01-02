@@ -82,8 +82,10 @@
     .settings-grid input[type=checkbox] { accent-color:#76cce9; width:16px; height:16px; }
     #deviceChoice { z-index:60; display:flex; }
     #deviceChoice .card { width:min(520px,calc(100vw - 28px)); text-align:center; }
-    #deviceChoice .device-options { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:20px; }
-    #deviceChoice .device-option { min-height:94px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px; text-align:center; }
+    #deviceChoice .device-options { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; margin-top:20px; }
+    #deviceChoice .device-option { min-height:94px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px; text-align:center; padding:10px 6px; }
+    #deviceChoice .device-option strong { font-size:11px; letter-spacing:.06em; }
+    #deviceChoice .device-option small { font-size:9px; }
     #deviceChoice .device-option span { font-size:25px; }
     #mobileControls { position:fixed; inset:0; z-index:18; display:none; pointer-events:none; touch-action:none; }
     #mobileControls button { position:absolute; pointer-events:auto; touch-action:none; -webkit-user-select:none; user-select:none; -webkit-tap-highlight-color:transparent; display:flex; align-items:center; justify-content:center; color:#e8f7ff; background:rgba(5,18,29,.62); border:1px solid rgba(151,215,243,.48); box-shadow:0 5px 22px #0008,inset 0 1px #ffffff18; backdrop-filter:blur(5px); }
@@ -98,7 +100,8 @@
     #mobileGas { right:max(16px,env(safe-area-inset-right)); }
     @media(max-width:600px) {
       #deviceChoice .card { padding:22px 18px; }
-      #deviceChoice .device-options { grid-template-columns:1fr; }
+      #deviceChoice .device-options { grid-template-columns:1fr 1fr; gap:8px; }
+      #deviceChoice .device-option { min-height:78px; }
       #hudBrand { top:76px; }
       #rally { top:12px; }
       #speedBlock { bottom:126px; }
@@ -138,7 +141,8 @@
       <h2>На чём играем?</h2>
       <p>Выбери устройство. Для телефона появятся сенсорные кнопки управления.</p>
       <div class="device-options">
-        <button class="action device-option" id="choosePhone" type="button"><span>📱</span><strong>ТЕЛЕФОН</strong><small>Сенсорное управление</small></button>
+        <button class="action device-option" id="chooseAndroid" type="button"><span>🤖</span><strong>ANDROID</strong><small>Телефон</small></button>
+        <button class="action device-option" id="chooseIphone" type="button"><span>🍎</span><strong>IPHONE</strong><small>iOS · оптимизация</small></button>
         <button class="action device-option" id="chooseComputer" type="button"><span>⌨️</span><strong>КОМПЬЮТЕР</strong><small>Клавиатура и мышь</small></button>
       </div>
     </div>
@@ -869,15 +873,15 @@
       let forestLastLodX = NaN, forestLastLodZ = NaN;
       function updateForestLods(dt = 0, force = false) {
         forestLodUpdateClock += dt;
-        if (!force && forestLodUpdateClock < .65) return;
+        if (!force && forestLodUpdateClock < (inputDevice === 'computer' ? .65 : .30)) return;
         forestLodUpdateClock = 0;
         const dxSinceLod = state.pos.x - forestLastLodX;
         const dzSinceLod = state.pos.z - forestLastLodZ;
-        if (!force && Number.isFinite(forestLastLodX) && dxSinceLod * dxSinceLod + dzSinceLod * dzSinceLod < 16) return;
+        if (!force && Number.isFinite(forestLastLodX) && dxSinceLod * dxSinceLod + dzSinceLod * dzSinceLod < (inputDevice === 'computer' ? 16 : 4)) return;
         forestLastLodX = state.pos.x; forestLastLodZ = state.pos.z;
 
         const nearIndices = [], farIndices = [];
-        const nearRadiusSq = 30 * 30;
+        const nearRadiusSq = (inputDevice === 'computer' ? 30 : 38) ** 2;
         const hasNearLod = forestLodBatches.near.length > 0;
         for (let i = 0; i < treeSpots.length; i++) {
           const spot = treeSpots[i];
@@ -1865,6 +1869,19 @@
         return texture;
       })();
 
+      function applyIphoneCabinOptimization(enabled) {
+        if (!loadedCarModel) return;
+        for (const entry of allCarMeshes) {
+          const mesh = entry.mesh;
+          if (!mesh.userData.iphoneOriginalVisibleSet) {
+            mesh.userData.iphoneOriginalVisible = mesh.visible;
+            mesh.userData.iphoneOriginalVisibleSet = true;
+          }
+          mesh.visible = enabled && entry.iphoneRearCabin ? false : mesh.userData.iphoneOriginalVisible;
+        }
+        loadedCarModel.updateMatrixWorld(true);
+      }
+
       function setupCarModel(gltf) {
         const model = normalizeCarModel(gltf.scene);
         loadedCarModel = model;
@@ -1933,7 +1950,14 @@
               }
             }
           }
-          allCarMeshes.push({ mesh: obj, name: obj.name, path: semanticNames.trim(), objectId });
+          const cabinSemantic = semanticNames + ' ' + mats.map((mat) => mat?.name || '').join(' ');
+          let iphoneRearCabin = false;
+          if (/seat|chair|salon|upholstery|doorcard|interior|cabin|trim|cloth|fabric|сиден|обив/i.test(cabinSemantic)) {
+            const cabinCentre = new THREE.Box3().setFromObject(obj).getCenter(new THREE.Vector3());
+            model.worldToLocal(cabinCentre);
+            iphoneRearCabin = cabinCentre.z > 0.12 && cabinCentre.y < 1.85;
+          }
+          allCarMeshes.push({ mesh: obj, name: obj.name, path: semanticNames.trim(), objectId, iphoneRearCabin });
 
           if ((objectId !== null && objectId >= 304 && objectId <= 318) ||
               /speedometer|tachometer|instrument.?cluster|приборн|щиток/i.test(semanticNames)) {
@@ -1983,6 +2007,7 @@
         setupClusterDisplay(clusterMeshes);
         setupRearMirrors(allCarMeshes);
         setupWipers(Array.from(wiperCandidateRoots));
+        if (inputDevice === 'iphone') applyIphoneCabinOptimization(true);
 
         let savedShifterName = '';
         try { savedShifterName = localStorage.getItem(STORAGE_KEYS.shifterName) || ''; } catch (_) {}
@@ -3052,7 +3077,7 @@
 
       // Main post-processing: high-sample MSAA for edges and restrained bloom for lamps,
       // headlights and bright snow. This preset deliberately favors image quality.
-      let antiAliasingMode = '2';
+      let antiAliasingMode = isIOS ? 'off' : '2';
       let composer = null;
       let bloomPass = null;
       let ssaoPass = null;
@@ -3098,10 +3123,11 @@
       }
 
       function getViewportSize() {
-        const viewport = window.visualViewport;
+        // Use the layout viewport on iOS: visualViewport may temporarily report the old
+        // dimensions during rotation and can make the canvas scale twice.
         return {
-          width: Math.max(1, Math.round(viewport?.width || document.documentElement.clientWidth || window.innerWidth)),
-          height: Math.max(1, Math.round(viewport?.height || document.documentElement.clientHeight || window.innerHeight))
+          width: Math.max(1, Math.round(document.documentElement.clientWidth || window.innerWidth)),
+          height: Math.max(1, Math.round(document.documentElement.clientHeight || window.innerHeight))
         };
       }
       function resizeMainRenderTarget() {
@@ -3124,20 +3150,24 @@
         let pixelRatio;
         if (resolutionMode === '1920') pixelRatio = Math.min(1920 / width, 1080 / height);
         else if (resolutionMode === '1280') pixelRatio = Math.min(1280 / width, 720 / height);
-        else if (inputDevice === 'phone') {
-          // iPhone Safari can lose its WebGL context when a high-DPR canvas is recreated on rotation.
-          const phoneCap = isIOS ? (highQuality ? 1.45 : 1.30) : (highQuality ? 1.75 : 1.50);
+        else if (inputDevice !== 'computer') {
+          // Keep enough physical pixels for sharp text and road detail, but cap iOS
+          // to avoid exhausting Safari's WebGL framebuffer budget.
+          const iphoneMode = inputDevice === 'iphone';
+          const phoneCap = iphoneMode ? (highQuality ? 1.55 : 1.42) : (highQuality ? 1.75 : 1.55);
           pixelRatio = Math.min(window.devicePixelRatio || 1, phoneCap);
         } else pixelRatio = Math.min(window.devicePixelRatio || 1, highQuality ? 1.30 : 1.08);
-        const adaptiveFloor = inputDevice === 'phone' ? (isIOS ? .82 : .88) : .55;
-        const phoneMax = isIOS ? 1.45 : 1.75;
-        pixelRatio = clamp(pixelRatio * Math.max(adaptivePerformanceScale, adaptiveFloor), adaptiveFloor, inputDevice === 'phone' ? phoneMax : 1.35);
+        const adaptiveFloor = inputDevice === 'iphone' ? .92 : (inputDevice === 'android' ? .94 : .55);
+        const phoneMax = inputDevice === 'iphone' ? 1.55 : 1.75;
+        pixelRatio = clamp(pixelRatio * Math.max(adaptivePerformanceScale, adaptiveFloor), adaptiveFloor, inputDevice !== 'computer' ? phoneMax : 1.35);
         renderer.setPixelRatio(pixelRatio);
         renderer.setSize(width, height);
         camera.aspect = width / height;
-        camera.far = highQuality ? 150 : 115;
+        camera.far = inputDevice === 'computer' ? (highQuality ? 150 : 115) : (highQuality ? 175 : 145);
         camera.updateProjectionMatrix();
-        if (scene.fog?.isFogExp2) scene.fog.density = highQuality ? .058 : .068;
+        if (scene.fog?.isFogExp2) scene.fog.density = inputDevice === 'computer'
+          ? (highQuality ? .058 : .068)
+          : (highQuality ? .047 : .052);
         flakes.geometry.setDrawRange(0, highQuality ? FLAKE_COUNT : Math.floor(FLAKE_COUNT * .78));
         flakes.material.opacity = highQuality ? .42 : .36;
         nearFlakeGeometry.setDrawRange(0, highQuality ? NEAR_FLAKE_COUNT : Math.floor(NEAR_FLAKE_COUNT * .72));
@@ -3731,13 +3761,22 @@
       // ---------------------------------------------------------------------
       // UI actions.
       // ---------------------------------------------------------------------
-      $('choosePhone').addEventListener('click', () => {
-        inputDevice = 'phone'; mobileControlsActive = true;
+      $('chooseAndroid').addEventListener('click', () => {
+        inputDevice = 'android'; mobileControlsActive = true;
+        applyIphoneCabinOptimization(false);
+        applyGraphicsSettings();
+        $('deviceChoice').style.display = 'none'; $('menu').style.display = 'flex';
+      });
+      $('chooseIphone').addEventListener('click', () => {
+        inputDevice = 'iphone'; mobileControlsActive = true;
+        applyIphoneCabinOptimization(true);
         applyGraphicsSettings();
         $('deviceChoice').style.display = 'none'; $('menu').style.display = 'flex';
       });
       $('chooseComputer').addEventListener('click', () => {
         inputDevice = 'computer'; mobileControlsActive = false;
+        applyIphoneCabinOptimization(false);
+        applyGraphicsSettings();
         $('deviceChoice').style.display = 'none'; $('menu').style.display = 'flex';
       });
       try { $('nick').value = localStorage.getItem('northstudio_nick') || ''; } catch (_) { $('nick').value = ''; }
@@ -3878,10 +3917,11 @@
         const elapsed = now - adaptiveWindowStart;
         if (elapsed < 2000) return;
         lastAdaptiveFps = adaptiveWindowFrames * 1000 / elapsed;
-        const targetFps = fpsLimit > 0 ? fpsLimit : 60;
+        const targetFps = fpsLimit > 0 ? fpsLimit : (inputDevice === 'computer' ? 60 : 45);
         let changed = false;
-        if (lastAdaptiveFps < targetFps * .72 && adaptivePerformanceScale > .70) {
-          adaptivePerformanceScale = Math.max(.70, adaptivePerformanceScale - .08);
+        const mobileScaleFloor = inputDevice === 'iphone' ? .92 : (inputDevice === 'android' ? .94 : .70);
+        if (lastAdaptiveFps < targetFps * .72 && adaptivePerformanceScale > mobileScaleFloor) {
+          adaptivePerformanceScale = Math.max(mobileScaleFloor, adaptivePerformanceScale - .04);
           changed = true;
         } else if (lastAdaptiveFps > targetFps * .94 && adaptivePerformanceScale < 1.0) {
           adaptivePerformanceScale = Math.min(1.0, adaptivePerformanceScale + .025);
@@ -3946,12 +3986,22 @@
       const handleViewportResize = () => {
         window.clearTimeout(viewportResizeTimer);
         viewportResizeTimer = window.setTimeout(() => {
-          applyGraphicsSettings();
-          lastTime = performance.now();
-        }, 180);
+          // iOS reports intermediate viewport sizes during rotation; apply twice
+          // across consecutive frames so the final layout dimensions win.
+          requestAnimationFrame(() => {
+            applyGraphicsSettings();
+            requestAnimationFrame(() => {
+              applyGraphicsSettings();
+              lastTime = performance.now();
+              adaptiveWindowFrames = 0;
+              adaptiveWindowStart = performance.now();
+            });
+          });
+        }, 260);
       };
       window.addEventListener('resize', handleViewportResize, { passive: true });
       window.addEventListener('orientationchange', handleViewportResize, { passive: true });
+      if (window.screen?.orientation?.addEventListener) window.screen.orientation.addEventListener('change', handleViewportResize);
       if (window.visualViewport) window.visualViewport.addEventListener('resize', handleViewportResize, { passive: true });
       canvas.addEventListener('webglcontextlost', (event) => {
         event.preventDefault();
