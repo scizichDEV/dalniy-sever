@@ -107,7 +107,7 @@
     <div class="card">
       <div class="eyebrow">Северный лес · зимнее ралли</div>
       <h1>DALNIY SEVER</h1>
-      <div class="build-tag">BETA v0.3.1</div>
+      <div class="build-tag">BETA v0.4 · YAKUTIA NIGHT</div>
       <div class="byline">by NorthStudio</div>
       <div class="subtitle">Зимнее ралли · ВАЗ-2105 · задний привод</div>
       <input id="nick" maxlength="16" autocomplete="nickname" placeholder="Имя пилота">
@@ -264,7 +264,7 @@
       renderer.setSize(window.innerWidth, window.innerHeight);
       renderer.outputColorSpace = THREE.SRGBColorSpace;
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      renderer.toneMappingExposure = 1.08;
+      renderer.toneMappingExposure = 0.88;
       renderer.info.autoReset = true;
       renderer.shadowMap.enabled = true;
       renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -284,8 +284,8 @@
       camera.updateProjectionMatrix();
       scene.add(camera);
 
-      scene.add(new THREE.HemisphereLight(0x88acd0, 0x0f1620, 0.66));
-      const moon = new THREE.DirectionalLight(0xb9cce8, 0.52);
+      scene.add(new THREE.HemisphereLight(0x7894b2, 0x080d15, 0.38));
+      const moon = new THREE.DirectionalLight(0x9fb7d8, 0.34);
       moon.position.set(-75, 110, -55);
       moon.castShadow = true;
       moon.shadow.mapSize.set(4096, 4096);
@@ -297,7 +297,7 @@
       moon.shadow.camera.far = 240;
       moon.shadow.bias = -0.0002;
       scene.add(moon);
-      scene.add(new THREE.AmbientLight(0x212c3a, 0.25));
+      scene.add(new THREE.AmbientLight(0x121b27, 0.14));
 
       const groundMaterial = new THREE.MeshStandardMaterial({ color: 0x7b8d9e, roughness: 0.97, metalness: 0.0 });
       const ground = new THREE.Mesh(new THREE.PlaneGeometry(1800, 1800), groundMaterial);
@@ -386,23 +386,24 @@
         colorCanvas.width = colorCanvas.height = 1024;
         const ctx = colorCanvas.getContext('2d');
         const base = ctx.createLinearGradient(0, 0, 1024, 1024);
-        base.addColorStop(0, '#dce7f0');
-        base.addColorStop(0.48, '#aebfce');
-        base.addColorStop(1, '#d3e0ea');
+        base.addColorStop(0, '#aebfca');
+        base.addColorStop(0.48, '#718596');
+        base.addColorStop(1, '#9cabb8');
         ctx.fillStyle = base;
         ctx.fillRect(0, 0, 1024, 1024);
         for (const centre of [0.30, 0.70]) {
           const x = centre * 1024;
           const rut = ctx.createLinearGradient(x - 100, 0, x + 100, 0);
-          rut.addColorStop(0, 'rgba(57,78,99,0)');
-          rut.addColorStop(0.22, 'rgba(72,95,118,.18)');
-          rut.addColorStop(0.5, 'rgba(42,62,82,.48)');
-          rut.addColorStop(0.78, 'rgba(72,95,118,.18)');
-          rut.addColorStop(1, 'rgba(57,78,99,0)');
+          rut.addColorStop(0, 'rgba(28,42,57,0)');
+          rut.addColorStop(0.18, 'rgba(32,50,68,.24)');
+          rut.addColorStop(0.42, 'rgba(20,34,49,.58)');
+          rut.addColorStop(0.58, 'rgba(20,34,49,.58)');
+          rut.addColorStop(0.82, 'rgba(32,50,68,.24)');
+          rut.addColorStop(1, 'rgba(28,42,57,0)');
           ctx.fillStyle = rut;
           ctx.fillRect(x - 100, 0, 200, 1024);
-          ctx.strokeStyle = 'rgba(244,250,255,.22)';
-          ctx.lineWidth = 5;
+          ctx.strokeStyle = 'rgba(224,237,247,.38)';
+          ctx.lineWidth = 7;
           ctx.beginPath();
           for (let y = 0; y <= 1024; y += 7) {
             const xx = x - 18 + Math.sin(y * 0.016 + centre * 9) * 5;
@@ -410,7 +411,7 @@
           }
           ctx.stroke();
         }
-        for (let i = 0; i < 46000; i++) {
+        for (let i = 0; i < 18000; i++) {
           const shade = Math.random() > 0.53 ? 255 : 70;
           const alpha = rand(0.025, 0.12);
           ctx.fillStyle = `rgba(${shade},${shade === 255 ? 255 : 88},${shade === 255 ? 255 : 108},${alpha})`;
@@ -481,10 +482,10 @@
       }
       const roadRoughnessTexture = makeRoadRoughnessTexture();
       const roadMaterial = new THREE.MeshPhysicalMaterial({
-        map: snowTextures.color, bumpMap: snowTextures.bump, bumpScale: 0.105,
+        map: snowTextures.color, bumpMap: snowTextures.bump, bumpScale: 0.075,
         roughnessMap: roadRoughnessTexture,
-        color: 0xe9f2f8, roughness: 0.88, metalness: 0.018,
-        clearcoat: 0.32, clearcoatRoughness: 0.18
+        color: 0xc3d0dc, roughness: 0.92, metalness: 0.01,
+        clearcoat: 0.18, clearcoatRoughness: 0.28
       });
 
       {
@@ -514,10 +515,10 @@
       const bankDeformers = [];
       {
         const material = new THREE.MeshPhysicalMaterial({
-          map: snowTextures.color, bumpMap: snowTextures.bump, bumpScale: 0.085,
-          color: 0xe2edf6, roughness: 0.79, clearcoat: 0.08
+          map: snowTextures.color, bumpMap: snowTextures.bump, bumpScale: 0.095,
+          color: 0xe8eef4, roughness: 0.96, clearcoat: 0.025
         });
-        const crossSteps = 14;
+        const crossSteps = 24;
         for (const side of [-1, 1]) {
           const positions = [], uvs = [], indices = [];
           for (let i = 0; i < TRACK_SAMPLES; i++) {
@@ -631,7 +632,7 @@
               if (!isTreeClearOfRoad(x, z)) continue;
               spots.push({
                 x, z,
-                scaleHeight: rand(5.1, 9.2), rotation: rand(0, Math.PI * 2), radius: rand(0.62, 0.95)
+                scaleHeight: rand(5.1, 9.2), rotation: rand(0, Math.PI * 2), radius: rand(0.62, 0.95), canopyRadius: rand(1.25, 1.65)
               });
             }
           }
@@ -727,6 +728,14 @@
         root.traverse((obj) => {
           if (!obj.isMesh) return;
           obj.updateMatrixWorld(true);
+          const treeGeometry = obj.geometry.clone();
+          if (!treeGeometry.index) {
+            obj.geometry = mergeVertices(treeGeometry, 1e-4);
+            obj.geometry.computeVertexNormals();
+          } else {
+            treeGeometry.computeVertexNormals();
+            obj.geometry = treeGeometry;
+          }
           const materials = Array.isArray(obj.material) ? obj.material.map(snowyTreeMaterial) : snowyTreeMaterial(obj.material || new THREE.MeshStandardMaterial({ color: 0x536052 }));
           entries.push({ geometry: obj.geometry, material: materials, matrix: obj.matrixWorld.clone() });
         });
@@ -817,9 +826,9 @@
         const glow = new THREE.PointLight(0xffe6bb, 3.8, 5.5, 2);
         glow.position.copy(spot.position); carChassis.add(glow);
       }
-      const cabinLight = new THREE.PointLight(0xffc987, 0.72, 4.2, 2);
+      const cabinLight = new THREE.PointLight(0xffc987, 0.20, 3.2, 2);
       cabinLight.position.set(0, 1.58, .12); carChassis.add(cabinLight);
-      const dashLight = new THREE.PointLight(0x5dff8c, 1.25, 2.5, 2);
+      const dashLight = new THREE.PointLight(0x5dff8c, 0.48, 1.65, 2);
       dashLight.position.set(-.34, .96, -.66); carChassis.add(dashLight);
 
       // Pioneer CanvasTexture is applied directly to the selected stock radio material.
@@ -1609,18 +1618,19 @@
               if (texture && texture.isTexture) texture.anisotropy = MAX_ANISOTROPY;
             }
             if (mat.isMeshStandardMaterial || mat.isMeshPhysicalMaterial) {
-              mat.envMapIntensity = Math.max(mat.envMapIntensity ?? 1, 1.12);
+              mat.envMapIntensity = Math.min(mat.envMapIntensity ?? 0.82, 0.92);
             }
             const matName = (mat.name || '').toLowerCase();
             if (mat.isMeshStandardMaterial || mat.isMeshPhysicalMaterial) {
               const isCabinPlastic = /dash|interior|cabin|plastic|trim|console|panel|seat|steer|wheel|upholstery|обив/i.test(meshName + ' ' + matName);
+              const isCabinFabric = /seat|upholstery|cloth|fabric|обив|сиден/i.test(meshName + ' ' + matName);
               if (isCabinPlastic) {
                 smoothCabinGeometry = true;
                 mat.flatShading = false;
                 mat.needsUpdate = true;
-                mat.roughness = Math.max(mat.roughness ?? 0.72, 0.72);
-                mat.metalness = Math.min(mat.metalness ?? 0.08, 0.12);
-                if (mat.isMeshPhysicalMaterial) mat.clearcoat = 0.0;
+                mat.roughness = isCabinFabric ? Math.max(mat.roughness ?? 0.88, 0.86) : clamp(mat.roughness ?? 0.60, 0.54, 0.70);
+                mat.metalness = Math.min(mat.metalness ?? 0.05, 0.08);
+                if (mat.isMeshPhysicalMaterial) { mat.clearcoat = isCabinFabric ? 0.0 : 0.08; mat.clearcoatRoughness = 0.52; }
               } else if (mat.isMeshPhysicalMaterial) {
                 mat.clearcoat = Math.max(mat.clearcoat ?? 0.65, 0.65);
                 mat.clearcoatRoughness = Math.min(mat.clearcoatRoughness ?? 0.22, 0.24);
@@ -2083,7 +2093,7 @@
             if (!list) continue;
             for (const tree of list) {
               const dx = position.x - tree.x, dz = position.z - tree.z;
-              const radius = tree.radius + .9;
+              const radius = (tree.canopyRadius || tree.radius) + .72;
               if (dx * dx + dz * dz < radius * radius) return tree;
             }
           }
@@ -2157,16 +2167,19 @@
       const GEAR_TORQUE_MULT = [0, 1.45, 1.18, 0.92, 0.72];
 
       function updatePhysics(dt) {
-        const throttle = (keys.KeyW || keys.ArrowUp) ? 1 : 0;
-        const brake = (keys.KeyS || keys.ArrowDown) ? 1 : 0;
+        const forwardThrottle = (keys.KeyW || keys.ArrowUp) ? 1 : 0;
+        const brakeInput = (keys.KeyS || keys.ArrowDown) ? 1 : 0;
         const steerInput = ((keys.KeyA || keys.ArrowLeft) ? 1 : 0) - ((keys.KeyD || keys.ArrowRight) ? 1 : 0);
         const handbrake = !!keys.Space;
-        state.throttle = throttle; state.brake = brake; state.handbrake = handbrake;
 
         const forward = forwardOf(state.heading), right = rightOf(state.heading);
         let vLong = state.vel.x * forward.x + state.vel.y * forward.y;
         let vLat = state.vel.x * right.x + state.vel.y * right.y;
         const speedAbs = Math.abs(vLong);
+        const reverseThrottle = !!brakeInput && vLong <= 0.35 && !forwardThrottle;
+        const throttle = forwardThrottle || reverseThrottle ? 1 : 0;
+        const brake = !!brakeInput && !reverseThrottle;
+        state.throttle = throttle; state.brake = brake; state.handbrake = handbrake;
 
         if (speedAbs < 0.35 && state.gear !== 1) {
           state.gear = 1;
@@ -2178,14 +2191,14 @@
         state.rpm += (rpmTarget - state.rpm) * Math.min(1, dt * (throttle ? 7.5 : 5.5));
         state.lastThrottle = throttle;
 
-        if (state.gear === 1 && state.rpm >= 5800 && speedAbs >= GEAR_TOPS[1] * 0.92) {
+        if (!reverseThrottle && state.gear === 1 && state.rpm >= 5800 && speedAbs >= GEAR_TOPS[1] * 0.92) {
           setGear(2);
           state.rpm = clamp(850 + (speedAbs / GEAR_TOPS[2]) * 5350, 2600, 5200);
-        } else if (state.gear > 1 && state.gear < 4 && state.rpm >= 5850 && speedAbs >= gearTop * 0.92) {
+        } else if (!reverseThrottle && state.gear > 1 && state.gear < 4 && state.rpm >= 5850 && speedAbs >= gearTop * 0.92) {
           setGear(state.gear + 1);
           const nextTop = GEAR_TOPS[state.gear];
           state.rpm = clamp(850 + (speedAbs / nextTop) * 5350, 2600, 5200);
-        } else if (state.gear > 1 && state.rpm < 2500) {
+        } else if (!reverseThrottle && state.gear > 1 && state.rpm < 2500) {
           setGear(state.gear - 1);
           const prevTop = GEAR_TOPS[state.gear];
           state.rpm = clamp(850 + (speedAbs / prevTop) * 5350, 2600, 5700);
@@ -2199,7 +2212,8 @@
         const driveAccel = (PHYSICS.engineForce / PHYSICS.mass) * gearTorque * torqueCurve * (.25 + .75 * speedHeadroom);
 
         if (throttle) {
-          vLong += driveAccel * throttle * dt;
+          if (reverseThrottle) vLong = Math.max(-7.2, vLong - driveAccel * 0.62 * dt);
+          else vLong += driveAccel * dt;
           vLong = Math.min(vLong, activeGearTop);
         } else {
           const drag = PHYSICS.rollingDrag + PHYSICS.airDrag * speedAbs * speedAbs;
@@ -2209,7 +2223,6 @@
           const brakeDecel = PHYSICS.brakeForce / PHYSICS.mass;
           if (vLong > .2) vLong = Math.max(0, vLong - brakeDecel * dt);
           else if (vLong < -.2) vLong = Math.min(0, vLong + brakeDecel * dt);
-          else vLong -= 2.0 * dt;
         }
         if (handbrake) vLong -= Math.sign(vLong) * .48 * dt;
         vLong = clamp(vLong, -9.0, PHYSICS.maxForward);
@@ -2219,8 +2232,8 @@
         state.steerAngle += (steerTarget - state.steerAngle) * Math.min(1, dt * 9.5);
         const speedSteerFade = 1 - clamp(speedAbs / 62, 0, .38);
 
-        const powerOversteer = (throttle > 0.2 && Math.abs(steerInput) > 0 && state.gear <= 3 && speedAbs > 3.5)
-          ? (state.gear === 1 ? 1.38 : state.gear === 2 ? 1.32 : 1.18) : 1.0;
+        const powerOversteer = (throttle > 0.2 && Math.abs(steerInput) > 0 && speedAbs > 2.2)
+          ? (reverseThrottle ? 1.24 : state.gear === 1 ? 1.48 : state.gear === 2 ? 1.36 : 1.20) : 1.0;
 
         let desiredYawRate = (vLong / PHYSICS.wheelbase) * Math.tan(state.steerAngle) * .78 * speedSteerFade * powerOversteer;
         if (handbrake) desiredYawRate *= 1.52;
@@ -2305,7 +2318,7 @@
         updateSnowRuts(dt);
 
         if (steeringSpinGroup) {
-          const targetWheelRot = clamp(state.steerAngle * 1.45, -1.15, 1.15);
+          const targetWheelRot = clamp(state.steerAngle * 1.42, -0.92, 0.92);
           steeringSpinGroup.rotation.z += (targetWheelRot - steeringSpinGroup.rotation.z) * Math.min(1, dt * 14);
         }
 
@@ -2330,17 +2343,19 @@
 
         const speedKmh = Math.abs(state.speed) * 3.6;
         const wipersActive = wipersManual || speedKmh > 30;
-        if (wipersActive) wiperPhase += dt * (wipersManual ? 5.6 : 4.8);
+        if (wipersActive) wiperPhase += dt;
         const wiperAxis = new THREE.Vector3(0, .93, .37).normalize();
         for (let i = 0; i < wiperPivots.length; i++) {
           const entry = wiperPivots[i];
           const pivot = entry.pivot;
           const sideDirection = entry.side < 0 ? 1 : -1;
-          const targetAngle = wipersActive
-            ? Math.sin(wiperPhase + (entry.index % 2) * Math.PI) * .52 * sideDirection
-            : 0;
+          const cycleDuration = wipersManual ? 1.18 : 1.62;
+          const cycle = ((wiperPhase / cycleDuration + (entry.index % 2) * 0.10) % 1 + 1) % 1;
+          const sweep = cycle < 0.43 ? (cycle / 0.43) : (1 - (cycle - 0.43) / 0.57);
+          const easedSweep = sweep * sweep * (3 - 2 * sweep);
+          const targetAngle = wipersActive ? easedSweep * .56 * sideDirection : 0;
           const targetRotation = new THREE.Quaternion().setFromAxisAngle(wiperAxis, targetAngle);
-          pivot.quaternion.slerp(targetRotation, Math.min(1, dt * 13));
+          pivot.quaternion.slerp(targetRotation, Math.min(1, dt * 15));
         }
 
         for (const wheel of wheelVisuals) {
