@@ -126,86 +126,50 @@ def patch_html(src,dst):
     b=h.index("      function renderRearMirrors() {",a)
     mirror_code = """      function setupRearMirrors(model) {
         carChassis.updateMatrixWorld(true);
-        const getMirrorInfo = (mesh) => {
-          if (!mesh || !mesh.isMesh) return null;
+        const bindStockMirror = (nodeName, label, yaw, fov, cameraOffset) => {
+          const mesh = model.getObjectByName(nodeName);
+          if (!mesh || !mesh.isMesh) {
+            console.error('Required factory mirror glass is missing:', nodeName);
+            return null;
+          }
           const box = localBoxOf(mesh);
-          if (box.isEmpty()) return null;
+          if (box.isEmpty()) {
+            console.error('Factory mirror glass has empty geometry:', nodeName);
+            return null;
+          }
           const center = box.getCenter(new THREE.Vector3());
           const size = box.getSize(new THREE.Vector3());
-          const relativeMatrix = carChassis.matrixWorld.clone().invert().multiply(mesh.matrixWorld);
-          let normal = new THREE.Vector3(0, 0, -1);
-          const geometry = mesh.geometry;
-          if (geometry && !geometry.attributes.normal) geometry.computeVertexNormals();
-          const attr = geometry?.attributes?.normal;
-          if (attr?.count) {
-            normal.set(0, 0, 0);
-            const step = Math.max(1, Math.floor(attr.count / 64));
-            for (let i = 0; i < attr.count; i += step) {
-              normal.x += attr.getX(i); normal.y += attr.getY(i); normal.z += attr.getZ(i);
-            }
-            if (normal.lengthSq() < 1e-6) normal.set(0, 0, -1);
-          }
-          normal.applyNormalMatrix(new THREE.Matrix3().getNormalMatrix(relativeMatrix)).normalize();
-          return { mesh, center, size, normal };
+          const cameraPosition = center.clone().add(cameraOffset);
+          const view = createMirrorView(cameraPosition, yaw, label, fov);
+          // IMPORTANT: the render texture is assigned to the real GLB glass mesh.
+          // No extra PlaneGeometry, sprite, HTML canvas or offset overlay is created.
+          applyRearMirrorTexture(mesh, view);
+          mesh.userData.factoryMirrorGlass = true;
+          console.info('Factory mirror bound:', nodeName,
+            'center=', center.toArray(), 'size=', size.toArray(), 'view=', label);
+          return { mesh, view, center, size };
         };
-        const bind = (name, label, yaw, fov, offset) => {
-          const info = getMirrorInfo(model.getObjectByName(name));
-          if (!info) return null;
-          const pos = info.center.clone().addScaledVector(info.normal, offset);
-          const view = createMirrorView(pos, yaw, label, fov);
-          applyRearMirrorTexture(info.mesh, view);
-          return { mesh: info.mesh, view, info };
-        };
-        const mountInteriorLens = (info, view) => {
-          const width = clamp(info.size.x * .78, .17, .42);
-          const height = clamp(info.size.y * .72, .055, .18);
-          const material = new THREE.MeshBasicMaterial({
-            map: view.target.texture, color: 0xf0f4ef, side: THREE.DoubleSide,
-            toneMapped: true, depthWrite: false
-          });
-          const lens = new THREE.Mesh(new THREE.PlaneGeometry(width, height), material);
-          lens.name = 'DalniySever_InteriorMirrorOverlay';
-          lens.position.copy(info.center);
-          lens.position.z += Math.max(.016, info.size.z * .55 + .012);
-          lens.rotation.set(-.08, 0, 0);
-          lens.renderOrder = 19; lens.frustumCulled = false;
-          lens.userData.rearMirrorBound = true;
-          lens.userData.mirrorViewLabel = 'interior';
-          lens.userData.mirrorSurfaceSource = 'OVERLAY_ON_STOCK_GLASS';
-          carChassis.add(lens);
-          rearMirrorMeshes.push(lens);
-        };
-        const interiorInfo = getMirrorInfo(model.getObjectByName('MirrorGlass_Interior'));
-        let interior = null;
-        if (interiorInfo) {
-          const cameraPosition = interiorInfo.center.clone().add(new THREE.Vector3(0, 0, .12));
-          const view = createMirrorView(cameraPosition, Math.PI, 'interior', 96);
-          applyRearMirrorTexture(interiorInfo.mesh, view);
-          mountInteriorLens(interiorInfo, view);
-          interior = { mesh: interiorInfo.mesh, view, info: interiorInfo };
-        }
-        if (!interior) {
-          const position = new THREE.Vector3(0, 1.30, -.70);
-          const view = createMirrorView(position.clone().add(new THREE.Vector3(0,0,.12)), Math.PI, 'interior', 96);
-          createMirrorLens(position, .30, .075, new THREE.Euler(-.10,0,0), view, 'DalniySever_InteriorMirrorGlass');
-        }
-        const left = bind('MirrorGlass_Driver', 'left', 2.66, 78, .045);
-        if (!left) {
-          const position = new THREE.Vector3(-.88,1.15,-1.16);
-          const view = createMirrorView(position.clone().add(new THREE.Vector3(.04,0,.02)), 2.66, 'left', 78);
-          createMirrorLens(position,.21,.125,new THREE.Euler(0,Math.PI/2,0),view,'DalniySever_LeftMirrorGlass');
-        }
-        const right = bind('MirrorGlass_Passenger', 'right', -2.66, 78, .045);
-        if (!right) {
-          const position = new THREE.Vector3(.88,1.15,-1.16);
-          const view = createMirrorView(position.clone().add(new THREE.Vector3(-.04,0,.02)), -2.66, 'right', 78);
-          createMirrorLens(position,.21,.125,new THREE.Euler(0,-Math.PI/2,0),view,'DalniySever_RightMirrorGlass');
-        }
-        console.info('Mirror system ready:', mirrorViews.map(v => v.label).join(', '),
-          'views; named GLB glass:', [interior,left,right].filter(Boolean).length, '/ 3');
+
+        const interior = bindStockMirror(
+          'MirrorGlass_Interior', 'interior', Math.PI, 82, new THREE.Vector3(0, 0, .035)
+        );
+        const left = bindStockMirror(
+          'MirrorGlass_Driver', 'left', 2.66, 76, new THREE.Vector3(.026, 0, 0)
+        );
+        const right = bindStockMirror(
+          'MirrorGlass_Passenger', 'right', -2.66, 76, new THREE.Vector3(-.026, 0, 0)
+        );
+
+        if (!interior) console.error('Interior mirror disabled instead of creating a floating fallback screen.');
+        if (!left) console.warn('Driver side mirror glass was not found in the corrected GLB.');
+        if (!right) console.warn('Passenger side mirror glass was not found in the corrected GLB.');
+        console.info('Factory mirror system:', {
+          interior: !!interior, driver: !!left, passenger: !!right,
+          surfaces: rearMirrorMeshes.length
+        });
       }
 
-"""
+""" 
     h=h[:a]+mirror_code+h[b:]
     a=h.index("      function setupWipers(candidateNodes) {")
     b=h.index("      function bindSteeringMeshGroup(",a)
