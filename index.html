@@ -212,9 +212,11 @@
     import * as THREE from 'three';
     import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
     import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
+    import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
     import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
     import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
     import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+    import { SSAOPass } from 'three/addons/postprocessing/SSAOPass.js';
     import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
     import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
@@ -782,7 +784,7 @@
         forestLodUpdateClock = 0;
 
         const nearIndices = [], farIndices = [];
-        const nearRadiusSq = 42 * 42;
+        const nearRadiusSq = 58 * 58;
         const hasNearLod = forestLodBatches.near.length > 0;
         for (let i = 0; i < treeSpots.length; i++) {
           const spot = treeSpots[i];
@@ -1107,25 +1109,26 @@
         if (!mesh || !view || mesh.userData.rearMirrorBound) return;
         const source = mesh.material;
         if (!source) return;
-        const materials = Array.isArray(source)
-          ? source.map((m) => m ? m.clone() : m)
-          : source.clone();
-        mesh.material = materials;
-        const list = Array.isArray(materials) ? materials : [materials];
-        for (const material of list) {
-          if (!material) continue;
-          material.map = view.target.texture;
-          if (material.color) material.color.setHex(0xffffff);
-          if (material.emissive) material.emissive.setHex(0x202830);
-          if (material.emissiveIntensity !== undefined) material.emissiveIntensity = Math.min(material.emissiveIntensity || 0, .08);
-          if ('roughness' in material) material.roughness = .14;
-          if ('metalness' in material) material.metalness = .02;
-          material.side = THREE.DoubleSide;
-          material.needsUpdate = true;
-        }
+        // Use a dedicated unlit mirror-glass material on the factory GLB mesh itself.
+        // The render target is never drawn on an extra plane or floating sprite.
+        const makeGlass = () => {
+          const material = new THREE.MeshBasicMaterial({
+            map: view.target.texture,
+            color: 0xffffff,
+            side: THREE.DoubleSide,
+            toneMapped: true,
+            transparent: false,
+            depthTest: true,
+            depthWrite: true,
+            fog: false
+          });
+          material.name = 'NorthStudio_FactoryMirror_' + view.label;
+          return material;
+        };
+        mesh.material = Array.isArray(source) ? source.map(() => makeGlass()) : makeGlass();
         mesh.userData.rearMirrorBound = true;
         mesh.userData.mirrorViewLabel = view.label;
-        mesh.userData.mirrorSurfaceSource = 'GLB';
+        mesh.userData.mirrorSurfaceSource = 'GLB_FACTORY_GLASS';
         mesh.renderOrder = 18;
         rearMirrorMeshes.push(mesh);
       }
@@ -3534,6 +3537,9 @@
       }
 
       const loader = new GLTFLoader();
+      loader.setKTX2Loader(winterPbrLoader);
+      loader.setMeshoptDecoder(MeshoptDecoder);
+      console.info('GLTF loader configured with KTX2 + Meshopt decoders for high-detail forest LODs.');
       loader.load('vaz2105.glb', (gltf) => {
         try { setupCarModel(gltf); updateVehicleLoadStatus(); }
         catch (error) { console.warn('VAZ model setup failed; fallback car remains active.', error); }
