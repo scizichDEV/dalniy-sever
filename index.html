@@ -107,7 +107,7 @@
     <div class="card">
       <div class="eyebrow">Северный лес · зимнее ралли</div>
       <h1>DALNIY SEVER</h1>
-      <div class="build-tag">BETA v0.3.1</div>
+      <div class="build-tag">BETA v0.4 · YAKUTIA NIGHT PASS</div>
       <div class="byline">by NorthStudio</div>
       <div class="subtitle">Зимнее ралли · ВАЗ-2105 · задний привод</div>
       <input id="nick" maxlength="16" autocomplete="nickname" placeholder="Имя пилота">
@@ -260,7 +260,7 @@
       renderer.setSize(window.innerWidth, window.innerHeight);
       renderer.outputColorSpace = THREE.SRGBColorSpace;
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      renderer.toneMappingExposure = 1.08;
+      renderer.toneMappingExposure = 0.88;
       renderer.info.autoReset = true;
       renderer.shadowMap.enabled = true;
       renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -280,8 +280,8 @@
       camera.updateProjectionMatrix();
       scene.add(camera);
 
-      scene.add(new THREE.HemisphereLight(0x88acd0, 0x0f1620, 0.66));
-      const moon = new THREE.DirectionalLight(0xb9cce8, 0.52);
+      scene.add(new THREE.HemisphereLight(0x7894b2, 0x080d15, 0.38));
+      const moon = new THREE.DirectionalLight(0x9fb7d8, 0.34);
       moon.position.set(-75, 110, -55);
       moon.castShadow = true;
       moon.shadow.mapSize.set(2048, 2048);
@@ -293,7 +293,7 @@
       moon.shadow.camera.far = 240;
       moon.shadow.bias = -0.0002;
       scene.add(moon);
-      scene.add(new THREE.AmbientLight(0x212c3a, 0.25));
+      scene.add(new THREE.AmbientLight(0x121b27, 0.14));
 
       const groundMaterial = new THREE.MeshStandardMaterial({ color: 0x7b8d9e, roughness: 0.97, metalness: 0.0 });
       const ground = new THREE.Mesh(new THREE.PlaneGeometry(1800, 1800), groundMaterial);
@@ -382,23 +382,24 @@
         colorCanvas.width = colorCanvas.height = 1024;
         const ctx = colorCanvas.getContext('2d');
         const base = ctx.createLinearGradient(0, 0, 1024, 1024);
-        base.addColorStop(0, '#dce7f0');
-        base.addColorStop(0.48, '#aebfce');
-        base.addColorStop(1, '#d3e0ea');
+        base.addColorStop(0, '#aebfca');
+        base.addColorStop(0.48, '#718596');
+        base.addColorStop(1, '#9cabb8');
         ctx.fillStyle = base;
         ctx.fillRect(0, 0, 1024, 1024);
         for (const centre of [0.30, 0.70]) {
           const x = centre * 1024;
           const rut = ctx.createLinearGradient(x - 100, 0, x + 100, 0);
-          rut.addColorStop(0, 'rgba(57,78,99,0)');
-          rut.addColorStop(0.22, 'rgba(72,95,118,.18)');
-          rut.addColorStop(0.5, 'rgba(42,62,82,.48)');
-          rut.addColorStop(0.78, 'rgba(72,95,118,.18)');
-          rut.addColorStop(1, 'rgba(57,78,99,0)');
+          rut.addColorStop(0, 'rgba(28,42,57,0)');
+          rut.addColorStop(0.18, 'rgba(32,50,68,.24)');
+          rut.addColorStop(0.42, 'rgba(20,34,49,.58)');
+          rut.addColorStop(0.58, 'rgba(20,34,49,.58)');
+          rut.addColorStop(0.82, 'rgba(32,50,68,.24)');
+          rut.addColorStop(1, 'rgba(28,42,57,0)');
           ctx.fillStyle = rut;
           ctx.fillRect(x - 100, 0, 200, 1024);
-          ctx.strokeStyle = 'rgba(244,250,255,.22)';
-          ctx.lineWidth = 5;
+          ctx.strokeStyle = 'rgba(224,237,247,.38)';
+          ctx.lineWidth = 7;
           ctx.beginPath();
           for (let y = 0; y <= 1024; y += 7) {
             const xx = x - 18 + Math.sin(y * 0.016 + centre * 9) * 5;
@@ -406,7 +407,7 @@
           }
           ctx.stroke();
         }
-        for (let i = 0; i < 46000; i++) {
+        for (let i = 0; i < 18000; i++) {
           const shade = Math.random() > 0.53 ? 255 : 70;
           const alpha = rand(0.025, 0.12);
           ctx.fillStyle = `rgba(${shade},${shade === 255 ? 255 : 88},${shade === 255 ? 255 : 108},${alpha})`;
@@ -477,10 +478,10 @@
       }
       const roadRoughnessTexture = makeRoadRoughnessTexture();
       const roadMaterial = new THREE.MeshPhysicalMaterial({
-        map: snowTextures.color, bumpMap: snowTextures.bump, bumpScale: 0.105,
+        map: snowTextures.color, bumpMap: snowTextures.bump, bumpScale: 0.075,
         roughnessMap: roadRoughnessTexture,
-        color: 0xe9f2f8, roughness: 0.88, metalness: 0.018,
-        clearcoat: 0.32, clearcoatRoughness: 0.18
+        color: 0xc3d0dc, roughness: 0.92, metalness: 0.01,
+        clearcoat: 0.18, clearcoatRoughness: 0.28
       });
 
       {
@@ -510,10 +511,10 @@
       const bankDeformers = [];
       {
         const material = new THREE.MeshPhysicalMaterial({
-          map: snowTextures.color, bumpMap: snowTextures.bump, bumpScale: 0.085,
-          color: 0xe2edf6, roughness: 0.79, clearcoat: 0.08
+          map: snowTextures.color, bumpMap: snowTextures.bump, bumpScale: 0.095,
+          color: 0xe8eef4, roughness: 0.96, clearcoat: 0.025
         });
-        const crossSteps = 14;
+        const crossSteps = 24;
         for (const side of [-1, 1]) {
           const positions = [], uvs = [], indices = [];
           for (let i = 0; i < TRACK_SAMPLES; i++) {
@@ -627,7 +628,7 @@
               if (!isTreeClearOfRoad(x, z)) continue;
               spots.push({
                 x, z,
-                scaleHeight: rand(5.1, 9.2), rotation: rand(0, Math.PI * 2), radius: rand(0.62, 0.95)
+                scaleHeight: rand(5.1, 9.2), rotation: rand(0, Math.PI * 2), radius: rand(0.62, 0.95), canopyRadius: rand(1.25, 1.75)
               });
             }
           }
@@ -723,6 +724,15 @@
         root.traverse((obj) => {
           if (!obj.isMesh) return;
           obj.updateMatrixWorld(true);
+          const treeGeometry = obj.geometry.clone();
+          if (!treeGeometry.index) {
+            const smoothGeometry = mergeVertices(treeGeometry, 1e-4);
+            smoothGeometry.computeVertexNormals();
+            obj.geometry = smoothGeometry;
+          } else {
+            treeGeometry.computeVertexNormals();
+            obj.geometry = treeGeometry;
+          }
           const materials = Array.isArray(obj.material) ? obj.material.map(snowyTreeMaterial) : snowyTreeMaterial(obj.material || new THREE.MeshStandardMaterial({ color: 0x536052 }));
           entries.push({ geometry: obj.geometry, material: materials, matrix: obj.matrixWorld.clone() });
         });
@@ -813,9 +823,9 @@
         const glow = new THREE.PointLight(0xffe6bb, 3.8, 5.5, 2);
         glow.position.copy(spot.position); carChassis.add(glow);
       }
-      const cabinLight = new THREE.PointLight(0xffc987, 0.72, 4.2, 2);
+      const cabinLight = new THREE.PointLight(0xffc987, 0.20, 3.2, 2);
       cabinLight.position.set(0, 1.58, .12); carChassis.add(cabinLight);
-      const dashLight = new THREE.PointLight(0x5dff8c, 1.25, 2.5, 2);
+      const dashLight = new THREE.PointLight(0x5dff8c, 0.48, 1.65, 2);
       dashLight.position.set(-.34, .96, -.66); carChassis.add(dashLight);
 
       // Pioneer CanvasTexture is applied directly to the selected stock radio material.
@@ -846,7 +856,7 @@
       // Interactive mesh inspector & pivots for steering wheel (Object_264..Object_282) and gear shifter.
       const STEERING_MIN_ID = 264;
       const STEERING_MAX_ID = 282;
-      const STEERING_COLUMN_TILT = -0.32;
+      const STEERING_COLUMN_TILT = 0;
 
       let loadedCarModel = null;
       let allCarMeshes = [];
@@ -948,48 +958,28 @@
         return lBox;
       }
 
-      // One shared low-resolution rear camera feeds the three real mirror meshes.
-      const rearMirrorCam = new THREE.PerspectiveCamera(76, 2, 0.08, 120);
-      rearMirrorCam.position.set(0, 1.42, .38);
-      rearMirrorCam.rotation.set(0, Math.PI, 0); // local -Z rotated to vehicle rear (+Z)
-      carChassis.add(rearMirrorCam);
-      const rearMirrorTarget = new THREE.WebGLRenderTarget(256, 128, {
-        minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter,
-        format: THREE.RGBAFormat, depthBuffer: true, stencilBuffer: false
-      });
-      rearMirrorTarget.texture.colorSpace = THREE.SRGBColorSpace;
-      rearMirrorTarget.texture.wrapS = THREE.ClampToEdgeWrapping;
-      rearMirrorTarget.texture.wrapT = THREE.ClampToEdgeWrapping;
-      rearMirrorTarget.texture.repeat.set(-1, 1);
-      rearMirrorTarget.texture.offset.set(1, 0);
-      rearMirrorTarget.texture.needsUpdate = true;
+      // Three dedicated mirror views: interior rear-view and two outward-angled door mirrors.
       const rearMirrorMeshes = [];
+      const rearMirrorViews = [];
       let rearMirrorActive = false;
       let rearMirrorFrame = 0;
 
-      function applyRearMirrorTexture(mesh) {
+      function applyRearMirrorTexture(mesh, target) {
         if (!mesh || mesh.userData.rearMirrorBound) return;
         const source = mesh.material;
         if (!source) return;
-        const materials = Array.isArray(source)
-          ? source.map((m) => m ? m.clone() : m)
-          : source.clone();
+        const materials = Array.isArray(source) ? source.map((m) => m ? m.clone() : m) : source.clone();
         mesh.material = materials;
         const list = Array.isArray(materials) ? materials : [materials];
         for (const material of list) {
           if (!material) continue;
-          if (!material.userData.rearMirrorOriginal) {
-            material.userData.rearMirrorOriginal = {
-              map: material.map || null,
-              color: material.color ? material.color.clone() : null
-            };
-          }
-          material.map = rearMirrorTarget.texture;
+          material.map = target.texture;
           if (material.color) material.color.setHex(0xffffff);
-          if (material.emissive) material.emissive.setHex(0x9ab8d2);
-          if (material.emissiveIntensity !== undefined) material.emissiveIntensity = Math.max(material.emissiveIntensity || 0, .18);
-          if ('roughness' in material) material.roughness = .18;
-          if ('metalness' in material) material.metalness = .12;
+          if (material.emissive) material.emissive.setHex(0x000000);
+          if (material.emissiveIntensity !== undefined) material.emissiveIntensity = 0;
+          if ('roughness' in material) material.roughness = 0.12;
+          if ('metalness' in material) material.metalness = 0.02;
+          if ('side' in material) material.side = THREE.DoubleSide;
           material.needsUpdate = true;
         }
         mesh.userData.rearMirrorBound = true;
@@ -997,60 +987,67 @@
         rearMirrorActive = true;
       }
 
-      function setupRearMirrors(rearCandidates, meshEntries) {
-        carChassis.updateMatrixWorld(true);
-        let interiorMirror = null;
-        const rearInfo = rearCandidates.map((mesh) => {
-          const box = localBoxOf(mesh);
-          return { mesh, box, center: box.getCenter(new THREE.Vector3()), size: box.getSize(new THREE.Vector3()) };
-        }).filter((info) => !info.box.isEmpty());
-        rearInfo.sort((a, b) => b.center.y - a.center.y);
-        if (rearInfo.length) {
-          interiorMirror = rearInfo[0].mesh;
-          rearMirrorCam.position.set(rearInfo[0].center.x, rearInfo[0].center.y, rearInfo[0].center.z - .045);
-          applyRearMirrorTexture(interiorMirror);
-        }
+      function createMirrorView(mesh, center, yaw, label) {
+        const target = new THREE.WebGLRenderTarget(512, 256, {
+          minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter,
+          format: THREE.RGBAFormat, depthBuffer: true, stencilBuffer: false
+        });
+        target.texture.colorSpace = THREE.SRGBColorSpace;
+        target.texture.wrapS = THREE.ClampToEdgeWrapping;
+        target.texture.wrapT = THREE.ClampToEdgeWrapping;
+        target.texture.repeat.set(-1, 1);
+        target.texture.offset.set(1, 0);
+        target.texture.needsUpdate = true;
+        const view = new THREE.PerspectiveCamera(68, 2, 0.08, 150);
+        view.name = `MirrorCamera_${label}`;
+        view.position.set(center.x, center.y, center.z + 0.035);
+        view.rotation.set(0, yaw, 0);
+        carChassis.add(view);
+        applyRearMirrorTexture(mesh, target);
+        rearMirrorViews.push({ mesh, camera: view, target });
+      }
 
-        // Prefer semantic names; otherwise use front-pillar position in car-local Box3 space.
-        const sideMirrorInfos = meshEntries.map((entry) => {
+      function setupRearMirrors(_rearCandidates, meshEntries) {
+        carChassis.updateMatrixWorld(true);
+        const infos = meshEntries.map((entry) => {
           const box = localBoxOf(entry.mesh);
           return { ...entry, box, center: box.getCenter(new THREE.Vector3()), size: box.getSize(new THREE.Vector3()) };
-        }).filter((info) => !info.box.isEmpty() && info.mesh !== interiorMirror && !rearCandidates.includes(info.mesh));
+        }).filter((info) => !info.box.isEmpty());
 
+        // The cabin mirror is Object_102; Object_196..218 are not mirror glass.
+        const interior = infos.find((info) => info.name === 'Object_102') || infos
+          .filter((info) => Math.abs(info.center.x) < .22 && info.center.y > 1.18 && info.center.y < 1.42 &&
+            info.center.z > -.75 && info.center.z < -.30 && info.size.x < .24 && info.size.y < .10)
+          .sort((a, b) => Math.abs(a.center.x) - Math.abs(b.center.x))[0];
+        if (interior) createMirrorView(interior.mesh, interior.center, Math.PI, 'Interior');
+
+        // Door mirror glass pieces are narrow plates at x≈±0.83, y≈1.02, z≈-0.67.
         for (const side of [-1, 1]) {
-          const semantic = sideMirrorInfos.filter((info) =>
-            /mirror|wing.?mir|zerkal|зеркал/i.test(info.name || info.mesh.name || '') &&
-            info.center.x * side > .48
+          const candidates = infos.filter((info) => info.mesh !== interior?.mesh &&
+            info.center.x * side > .55 && info.center.y > .82 && info.center.y < 1.24 &&
+            info.center.z > -.88 && info.center.z < -.45 &&
+            info.size.x < .26 && info.size.y < .18 && info.size.z < .06);
+          candidates.sort((a, b) =>
+            (Math.abs(Math.abs(a.center.x) - .834) * 3 + Math.abs(a.center.y - 1.015) + Math.abs(a.center.z + .671)) -
+            (Math.abs(Math.abs(b.center.x) - .834) * 3 + Math.abs(b.center.y - 1.015) + Math.abs(b.center.z + .671))
           );
-          const geometric = sideMirrorInfos.filter((info) =>
-            info.center.x * side > .58 && info.center.y > .62 && info.center.y < 1.75 &&
-            info.center.z < -.25 && info.center.z > -2.15 &&
-            info.size.x < .85 && info.size.y < .65 && info.size.z < .55
-          );
-          const candidates = semantic.length ? semantic : geometric;
-          candidates.sort((a, b) => {
-            const score = (info) =>
-              Math.abs(Math.abs(info.center.x) - .82) * 1.5 +
-              Math.abs(info.center.y - 1.16) * .75 +
-              Math.abs(info.center.z + 1.18) * .6 +
-              Math.max(0, info.size.x - .55) * .4;
-            return score(a) - score(b);
-          });
-          if (candidates.length) applyRearMirrorTexture(candidates[0].mesh);
+          if (candidates.length) createMirrorView(candidates[0].mesh, candidates[0].center, side < 0 ? 2.42 : -2.42, side < 0 ? 'Driver' : 'Passenger');
         }
-        console.info(`Rear mirrors configured: ${rearMirrorMeshes.length}/3`);
-        return interiorMirror;
+        console.info(`Dedicated mirror views configured: ${rearMirrorViews.length}/3`);
+        return interior?.mesh || null;
       }
 
       function renderRearMirrors() {
-        if (!rearMirrorActive) return;
-        rearMirrorFrame++;
-        if ((rearMirrorFrame & 1) !== 0) return; // render every second displayed frame
+        if (!rearMirrorActive || !rearMirrorViews.length) return;
+        const view = rearMirrorViews[rearMirrorFrame++ % rearMirrorViews.length];
         const previousTarget = renderer.getRenderTarget();
-        renderer.setRenderTarget(rearMirrorTarget);
+        const visibility = rearMirrorMeshes.map((mesh) => mesh.visible);
+        for (const mesh of rearMirrorMeshes) mesh.visible = false;
+        renderer.setRenderTarget(view.target);
         renderer.clear(true, true, true);
-        renderer.render(scene, rearMirrorCam);
+        renderer.render(scene, view.camera);
         renderer.setRenderTarget(previousTarget);
+        rearMirrorMeshes.forEach((mesh, index) => { mesh.visible = visibility[index]; });
       }
 
       function applyPioneerToRadioMesh(mesh) {
@@ -1224,58 +1221,46 @@
       }
 
       function setupClusterDisplay(clusterMeshes) {
-        if (!clusterMeshes.length) return;
         carChassis.updateMatrixWorld(true);
-        const box = new THREE.Box3();
-        for (const m of clusterMeshes) box.expandByObject(m);
+        const fascia = allCarMeshes.find((entry) => entry.name === 'Object_262')?.mesh ||
+          allCarMeshes.find((entry) => entry.name === 'Object_254')?.mesh || clusterMeshes[0];
+        if (!fascia) return;
+        const box = localBoxOf(fascia);
         if (box.isEmpty()) return;
-        const corners = [
-          new THREE.Vector3(box.min.x, box.min.y, box.min.z),
-          new THREE.Vector3(box.min.x, box.min.y, box.max.z),
-          new THREE.Vector3(box.min.x, box.max.y, box.min.z),
-          new THREE.Vector3(box.min.x, box.max.y, box.max.z),
-          new THREE.Vector3(box.max.x, box.min.y, box.min.z),
-          new THREE.Vector3(box.max.x, box.min.y, box.max.z),
-          new THREE.Vector3(box.max.x, box.max.y, box.min.z),
-          new THREE.Vector3(box.max.x, box.max.y, box.max.z)
-        ];
-        const lBox = new THREE.Box3();
-        for (const c of corners) lBox.expandByPoint(carChassis.worldToLocal(c));
-        const size = lBox.getSize(new THREE.Vector3());
-        const center = lBox.getCenter(new THREE.Vector3());
+        const size = box.getSize(new THREE.Vector3());
+        const center = box.getCenter(new THREE.Vector3());
         clusterPanel.geometry.dispose();
-        clusterPanel.geometry = new THREE.PlaneGeometry(Math.max(size.x, .08), Math.max(size.y, .04));
-        clusterPanel.position.set(center.x, center.y, lBox.max.z + .0025);
-        clusterPanel.rotation.set(-.18, 0, 0);
+        clusterPanel.geometry = new THREE.PlaneGeometry(clamp(size.x * .98, .25, .30), clamp(size.y * 1.48, .12, .15));
+        clusterPanel.position.set(center.x, center.y + .004, box.max.z + .012);
+        clusterPanel.rotation.set(-.12, 0, 0);
         clusterPanel.visible = true;
       }
 
       function setupWipers(meshes) {
         if (!meshes.length) return;
         carChassis.updateMatrixWorld(true);
-        const infos = meshes.map((mesh) => {
-          const lBox = localBoxOf(mesh);
-          const center = lBox.getCenter(new THREE.Vector3());
-          const size = lBox.getSize(new THREE.Vector3());
-          return { mesh, center, size };
-        });
-        infos.sort((a, b) => b.center.y - a.center.y);
-        const blades = infos
-          .filter((i) => i.size.x > .14 && i.size.x >= i.size.y)
-          .sort((a, b) => b.size.x - a.size.x)
-          .slice(0, 2);
-        for (const info of blades) {
+        const byName = new Map(meshes.map((mesh) => [mesh.name, mesh]));
+        const assemblies = [
+          { side: -1, ids: ['Object_212', 'Object_216'], sweep: 0.56 },
+          { side: 1, ids: ['Object_214', 'Object_218'], sweep: -0.56 }
+        ];
+        for (const assembly of assemblies) {
+          const parts = assembly.ids.map((id) => byName.get(id)).filter(Boolean);
+          if (!parts.length) continue;
+          const box = new THREE.Box3();
+          for (const part of parts) box.union(localBoxOf(part));
+          if (box.isEmpty()) continue;
           const pivot = new THREE.Group();
-          pivot.name = 'WiperPivot';
-          pivot.position.set(info.center.x, info.center.y - info.size.y * .5, info.center.z);
+          pivot.name = `WiperPivot_${assembly.side < 0 ? 'Driver' : 'Passenger'}`;
+          pivot.position.set(assembly.side < 0 ? box.min.x : box.max.x, box.min.y + .006, box.max.z + .012);
           carChassis.add(pivot);
           pivot.updateMatrixWorld(true);
-          pivot.attach(info.mesh);
-          wiperPivots.push({ pivot });
+          for (const part of parts) pivot.attach(part);
+          wiperPivots.push({ pivot, side: assembly.side, sweep: assembly.sweep, parkAngle: 0, phaseOffset: assembly.side < 0 ? 0 : .10 });
         }
       }
 
-      function bindSteeringMeshGroup(meshes, label, persist = false) {
+      function bindSteeringMeshGroup(meshes, label, persist = false, pivotMesh = null) {
         if (!meshes || !meshes.length || !loadedCarModel) return;
         clearMeshHighlight();
         releasePivot(steeringPivot);
@@ -1289,7 +1274,8 @@
         for (const m of meshes) {
           groupBox.expandByObject(m);
         }
-        const worldCenter = groupBox.getCenter(new THREE.Vector3());
+        const pivotBox = pivotMesh ? new THREE.Box3().setFromObject(pivotMesh) : groupBox;
+        const worldCenter = pivotBox.getCenter(new THREE.Vector3());
         const localCenter = carChassis.worldToLocal(worldCenter.clone());
 
         const pivot = new THREE.Group();
@@ -1444,12 +1430,14 @@
             if (mat.isMeshStandardMaterial || mat.isMeshPhysicalMaterial) {
               const isCabinPlastic = /dash|interior|cabin|plastic|trim|console|panel|seat|steer|wheel|upholstery|обив/i.test(meshName + ' ' + matName);
               if (isCabinPlastic) {
+                mat.envMapIntensity = 0.68;
                 smoothCabinGeometry = true;
                 mat.flatShading = false;
                 mat.needsUpdate = true;
-                mat.roughness = Math.max(mat.roughness ?? 0.72, 0.72);
-                mat.metalness = Math.min(mat.metalness ?? 0.08, 0.12);
-                if (mat.isMeshPhysicalMaterial) mat.clearcoat = 0.0;
+                const isFabric = /seat|upholstery|cloth|fabric|обив|сиден/i.test(meshName + ' ' + matName);
+                mat.roughness = isFabric ? Math.max(mat.roughness ?? 0.88, 0.84) : clamp(mat.roughness ?? 0.56, 0.48, 0.66);
+                mat.metalness = Math.min(mat.metalness ?? 0.05, 0.08);
+                if (mat.isMeshPhysicalMaterial) { mat.clearcoat = isFabric ? 0.0 : 0.10; mat.clearcoatRoughness = 0.52; }
               } else if (mat.isMeshPhysicalMaterial) {
                 mat.clearcoat = Math.max(mat.clearcoat ?? 0.65, 0.65);
                 mat.clearcoatRoughness = Math.min(mat.clearcoatRoughness ?? 0.22, 0.24);
@@ -1497,13 +1485,12 @@
         model.updateMatrixWorld(true);
         carChassis.updateMatrixWorld(true);
 
-        const steeringGroupMeshes = steeringCandidates.filter(isSteeringColumnMesh);
+        const preferredWheelNames = new Set(['Object_264', 'Object_266', 'Object_268']);
+        const exactWheelMeshes = steeringCandidates.filter((mesh) => preferredWheelNames.has(mesh.name));
+        const steeringGroupMeshes = exactWheelMeshes.length ? exactWheelMeshes : steeringCandidates.filter(isSteeringColumnMesh);
         if (steeringGroupMeshes.length) {
-          bindSteeringMeshGroup(
-            steeringGroupMeshes,
-            `Object_264 — Object_282 (${steeringGroupMeshes.length} дет.)`,
-            false
-          );
+          const wheelRim = steeringGroupMeshes.find((mesh) => mesh.name === 'Object_264') || steeringGroupMeshes[0];
+          bindSteeringMeshGroup(steeringGroupMeshes, `Рулевое колесо (${steeringGroupMeshes.length} деталей)`, false, wheelRim);
         } else {
           let savedWheelName = '';
           try { savedWheelName = localStorage.getItem(STORAGE_KEYS.steeringName) || ''; } catch (_) {}
@@ -1892,6 +1879,8 @@
         }
       }
 
+      const roadsideColliders = [];
+
       function findTreeCollision(position) {
         const gx = Math.floor(position.x / TREE_CELL), gz = Math.floor(position.z / TREE_CELL);
         for (let x = gx - 1; x <= gx + 1; x++) {
@@ -1900,10 +1889,18 @@
             if (!list) continue;
             for (const tree of list) {
               const dx = position.x - tree.x, dz = position.z - tree.z;
-              const radius = tree.radius + .9;
+              const radius = (tree.canopyRadius || (tree.scaleHeight * 0.19 + 0.65)) + 0.78;
               if (dx * dx + dz * dz < radius * radius) return tree;
             }
           }
+        }
+        return null;
+      }
+      function findRoadsideCollision(position) {
+        for (const obstacle of roadsideColliders) {
+          const dx = position.x - obstacle.x, dz = position.z - obstacle.z;
+          const radius = obstacle.radius + 0.78;
+          if (dx * dx + dz * dz < radius * radius) return obstacle;
         }
         return null;
       }
@@ -1968,14 +1965,16 @@
       const PHYSICS = {
         mass: 1080, wheelbase: 2.42, maxSteer: .64, maxForward: 43.1,
         engineForce: 2650, brakeForce: 6200,
-        rollingDrag: .25, airDrag: .0048, lateralGrip: 1.72, handbrakeGrip: .26
+        rollingDrag: .25, airDrag: .0048, lateralGrip: 1.48, handbrakeGrip: .19
       };
       const GEAR_TOPS = [0, 11.67, 22.2, 31.9, 43.1];
       const GEAR_TORQUE_MULT = [0, 1.45, 1.18, 0.92, 0.72];
 
       function updatePhysics(dt) {
-        const throttle = (keys.KeyW || keys.ArrowUp) ? 1 : 0;
+        const forwardInput = (keys.KeyW || keys.ArrowUp) ? 1 : 0;
         const brake = (keys.KeyS || keys.ArrowDown) ? 1 : 0;
+        const reverseThrottle = !!brake && state.speed <= 0.35 && !forwardInput;
+        const throttle = forwardInput && !brake ? 1 : (reverseThrottle ? 1 : 0);
         const steerInput = ((keys.KeyA || keys.ArrowLeft) ? 1 : 0) - ((keys.KeyD || keys.ArrowRight) ? 1 : 0);
         const handbrake = !!keys.Space;
         state.throttle = throttle; state.brake = brake; state.handbrake = handbrake;
@@ -1991,18 +1990,18 @@
 
         const gearTop = GEAR_TOPS[state.gear] || 11.67;
         const wheelRpm = 850 + (speedAbs / gearTop) * 5350;
-        const rpmTarget = clamp(wheelRpm + throttle * 160, 850, 6500);
+        const rpmTarget = clamp(wheelRpm + throttle * (reverseThrottle ? 260 : 160), 850, 6500);
         state.rpm += (rpmTarget - state.rpm) * Math.min(1, dt * (throttle ? 7.5 : 5.5));
         state.lastThrottle = throttle;
 
-        if (state.gear === 1 && state.rpm >= 5800 && speedAbs >= GEAR_TOPS[1] * 0.92) {
+        if (!reverseThrottle && state.gear === 1 && state.rpm >= 5800 && speedAbs >= GEAR_TOPS[1] * 0.92) {
           setGear(2);
           state.rpm = clamp(850 + (speedAbs / GEAR_TOPS[2]) * 5350, 2600, 5200);
-        } else if (state.gear > 1 && state.gear < 4 && state.rpm >= 5850 && speedAbs >= gearTop * 0.92) {
+        } else if (!reverseThrottle && state.gear > 1 && state.gear < 4 && state.rpm >= 5850 && speedAbs >= gearTop * 0.92) {
           setGear(state.gear + 1);
           const nextTop = GEAR_TOPS[state.gear];
           state.rpm = clamp(850 + (speedAbs / nextTop) * 5350, 2600, 5200);
-        } else if (state.gear > 1 && state.rpm < 2500) {
+        } else if (!reverseThrottle && state.gear > 1 && state.rpm < 2500) {
           setGear(state.gear - 1);
           const prevTop = GEAR_TOPS[state.gear];
           state.rpm = clamp(850 + (speedAbs / prevTop) * 5350, 2600, 5700);
@@ -2016,17 +2015,17 @@
         const driveAccel = (PHYSICS.engineForce / PHYSICS.mass) * gearTorque * torqueCurve * (.25 + .75 * speedHeadroom);
 
         if (throttle) {
-          vLong += driveAccel * throttle * dt;
-          vLong = Math.min(vLong, activeGearTop);
+          if (reverseThrottle) vLong -= driveAccel * 0.62 * dt;
+          else vLong += driveAccel * dt;
+          vLong = clamp(vLong, reverseThrottle ? -7.2 : 0, activeGearTop);
         } else {
           const drag = PHYSICS.rollingDrag + PHYSICS.airDrag * speedAbs * speedAbs;
           vLong -= Math.sign(vLong) * drag * dt;
         }
-        if (brake) {
+        if (brake && !reverseThrottle) {
           const brakeDecel = PHYSICS.brakeForce / PHYSICS.mass;
           if (vLong > .2) vLong = Math.max(0, vLong - brakeDecel * dt);
           else if (vLong < -.2) vLong = Math.min(0, vLong + brakeDecel * dt);
-          else vLong -= 2.0 * dt;
         }
         if (handbrake) vLong -= Math.sign(vLong) * .48 * dt;
         vLong = clamp(vLong, -9.0, PHYSICS.maxForward);
@@ -2036,8 +2035,8 @@
         state.steerAngle += (steerTarget - state.steerAngle) * Math.min(1, dt * 9.5);
         const speedSteerFade = 1 - clamp(speedAbs / 62, 0, .38);
 
-        const powerOversteer = (throttle > 0.2 && Math.abs(steerInput) > 0 && state.gear <= 3 && speedAbs > 3.5)
-          ? (state.gear === 1 ? 1.38 : state.gear === 2 ? 1.32 : 1.18) : 1.0;
+        const powerOversteer = (throttle > 0.2 && Math.abs(steerInput) > 0 && state.gear <= 3 && speedAbs > 2.2)
+          ? (reverseThrottle ? 1.24 : state.gear === 1 ? 1.48 : state.gear === 2 ? 1.36 : 1.20) : 1.0;
 
         let desiredYawRate = (vLong / PHYSICS.wheelbase) * Math.tan(state.steerAngle) * .78 * speedSteerFade * powerOversteer;
         if (handbrake) desiredYawRate *= 1.52;
@@ -2089,8 +2088,9 @@
           state.slip = state.vel.x * rightAfterSnow.x + state.vel.y * rightAfterSnow.y;
         }
         const tree = state.collisionCooldown <= 0 ? findTreeCollision(state.pos) : null;
+        const roadside = state.collisionCooldown <= 0 && !tree ? findRoadsideCollision(state.pos) : null;
         state.collisionCooldown = Math.max(0, state.collisionCooldown - dt);
-        if (tree) {
+        if (tree || roadside) {
           state.pos.copy(oldPosition);
           state.shake = 1.0;
           showCrash();
@@ -2122,7 +2122,7 @@
         updateSnowRuts(dt);
 
         if (steeringSpinGroup) {
-          const targetWheelRot = clamp(state.steerAngle * 1.45, -1.15, 1.15);
+          const targetWheelRot = clamp(state.steerAngle * 1.42, -0.92, 0.92);
           steeringSpinGroup.rotation.z += (targetWheelRot - steeringSpinGroup.rotation.z) * Math.min(1, dt * 14);
         }
 
@@ -2147,11 +2147,13 @@
 
         const speedKmh = Math.abs(state.speed) * 3.6;
         const wipersActive = wipersManual || speedKmh > 30;
-        if (wipersActive) wiperPhase += dt * (wipersManual ? 7.5 : 6.2);
-        for (let i = 0; i < wiperPivots.length; i++) {
-          const pivot = wiperPivots[i].pivot;
-          const targetAngle = wipersActive ? Math.sin(wiperPhase + i * Math.PI * .72) * .42 : 0;
-          pivot.rotation.z += (targetAngle - pivot.rotation.z) * Math.min(1, dt * 12);
+        if (wipersActive) wiperPhase += dt;
+        for (const wiper of wiperPivots) {
+          const cycleDuration = wipersManual ? 1.20 : 1.72;
+          const cycle = ((wiperPhase / cycleDuration + wiper.phaseOffset) % 1 + 1) % 1;
+          const sweep = cycle < .42 ? smoothstep(0, .42, cycle) : 1 - smoothstep(.42, 1, cycle);
+          const targetAngle = wipersActive ? wiper.parkAngle + wiper.sweep * sweep : wiper.parkAngle;
+          wiper.pivot.rotation.z += (targetAngle - wiper.pivot.rotation.z) * Math.min(1, dt * 16);
         }
 
         for (const wheel of wheelVisuals) {
@@ -2852,6 +2854,7 @@
           const signX = p.x + nx * outerSide * signOffset, signZ = p.z + nz * outerSide * signOffset;
           const sign = new THREE.Group(); sign.position.set(signX, 0, signZ);
           sign.rotation.y = Math.atan2(-t.x, -t.z); scene.add(sign);
+          roadsideColliders.push({ x: signX, z: signZ, radius: .48, kind: 'warning-sign' });
           const post = new THREE.Mesh(new THREE.CylinderGeometry(.025, .036, 2.05, 8), poleMat); post.position.y = 1.025; post.castShadow = true; sign.add(post);
           const board = new THREE.Group(); board.position.set(0, 2.05, 0); sign.add(board);
           const red = new THREE.Mesh(triangleGeo, redMat); board.add(red);
@@ -2866,8 +2869,10 @@
             chevron.position.set(cp.x + cnx * outerSide * cd, .92, cp.z + cnz * outerSide * cd);
             chevron.rotation.y = Math.atan2(-ct.x, -ct.z);
             scene.add(chevron);
+            const support = new THREE.Mesh(new THREE.CylinderGeometry(.028, .038, .92, 8), poleMat); support.position.y = -.46; support.castShadow = true; chevron.add(support);
             const boardMesh = new THREE.Mesh(new THREE.BoxGeometry(1.22, .62, .065), poleMat); chevron.add(boardMesh);
             const face = new THREE.Mesh(new THREE.PlaneGeometry(1.15, .55), chevronMat); face.position.z = .038; chevron.add(face);
+            roadsideColliders.push({ x: chevron.position.x, z: chevron.position.z, radius: .74, kind: 'chevron' });
           }
         }
       }
@@ -3043,12 +3048,16 @@
       // GLB model loaders.
       // ---------------------------------------------------------------------
       const loader = new GLTFLoader();
-      loader.load('vaz2105.glb', (gltf) => {
-        try { setupCarModel(gltf); $('loadingNote').textContent = 'DALNIY SEVER · ВАЗ-2105 ЗАГРУЖЕНА'; }
+      const loadCarModel = (path, fallbackPath = null) => loader.load(path, (gltf) => {
+        try { setupCarModel(gltf); $('loadingNote').textContent = `DALNIY SEVER · ${path} ЗАГРУЖЕНА`; }
         catch (error) { console.warn('VAZ model setup failed; fallback car remains active.', error); }
       }, (progress) => {
         if (progress.total) $('loadingNote').textContent = `ВАЗ-2105 · ${Math.round(progress.loaded / progress.total * 100)}%`;
-      }, () => { $('loadingNote').textContent = 'ПРОЦЕДУРНАЯ МОДЕЛЬ · GLB НЕ НАЙДЕНА'; });
+      }, () => {
+        if (fallbackPath) loadCarModel(fallbackPath, null);
+        else $('loadingNote').textContent = 'ПРОЦЕДУРНАЯ МОДЕЛЬ · GLB НЕ НАЙДЕНА';
+      });
+      loadCarModel('vaz2105_DalniySever_fixed.glb', 'vaz2105.glb');
 
       loader.load('snowy_pine_tree.glb', (gltf) => {
         try {
@@ -3117,7 +3126,7 @@
         audioElement.load();
         if (audioContext && audioContext.state !== 'closed') audioContext.close().catch(() => {});
         if (mainRenderTarget) mainRenderTarget.dispose();
-        rearMirrorTarget.dispose();
+        for (const mirrorView of rearMirrorViews) mirrorView.target.dispose();
         if (nightEnvironmentTarget) nightEnvironmentTarget.dispose();
         if (pmremGenerator) pmremGenerator.dispose();
         if (nightEnvironmentScene) {
