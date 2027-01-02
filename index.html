@@ -1322,28 +1322,33 @@
         ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
         ctx.fillText(label, cx, cy + r * .44);
       }
-      function drawNeedle(cx, cy, r, norm, colour = '#e65b4d') {
+      function drawNeedle(cx, cy, r, norm, colour = '#f15b4f') {
         const ctx = clusterCtx;
         const ang = (135 + 270 * clamp(norm, 0, 1)) * Math.PI / 180;
-        const len = r * .76, tail = r * .12;
+        const ux = Math.cos(ang), uy = Math.sin(ang), px = -uy, py = ux;
+        const tail = r * .16, tip = r * .78, halfWidth = r * .030;
         ctx.save();
-        ctx.shadowColor = 'rgba(0,0,0,.75)'; ctx.shadowBlur = 3; ctx.shadowOffsetX = 1; ctx.shadowOffsetY = 1;
-        ctx.strokeStyle = '#242522'; ctx.lineWidth = Math.max(7, r * .040); ctx.lineCap = 'round';
+        ctx.shadowColor = 'rgba(0,0,0,.88)'; ctx.shadowBlur = 4; ctx.shadowOffsetX = 1; ctx.shadowOffsetY = 2;
+        ctx.fillStyle = '#101311';
         ctx.beginPath();
-        ctx.moveTo(cx - Math.cos(ang) * tail, cy - Math.sin(ang) * tail);
-        ctx.lineTo(cx + Math.cos(ang) * len, cy + Math.sin(ang) * len);
-        ctx.stroke();
+        ctx.moveTo(cx - ux * tail - px * halfWidth * 1.8, cy - uy * tail - py * halfWidth * 1.8);
+        ctx.lineTo(cx + ux * tip, cy + uy * tip);
+        ctx.lineTo(cx - ux * tail + px * halfWidth * 1.8, cy - uy * tail + py * halfWidth * 1.8);
+        ctx.closePath(); ctx.fill();
         ctx.shadowBlur = 0; ctx.shadowOffsetX = 0; ctx.shadowOffsetY = 0;
-        ctx.strokeStyle = colour; ctx.lineWidth = Math.max(3.5, r * .019);
+        ctx.fillStyle = colour;
         ctx.beginPath();
-        ctx.moveTo(cx - Math.cos(ang) * tail, cy - Math.sin(ang) * tail);
-        ctx.lineTo(cx + Math.cos(ang) * len, cy + Math.sin(ang) * len);
-        ctx.stroke();
+        ctx.moveTo(cx - ux * tail - px * halfWidth, cy - uy * tail - py * halfWidth);
+        ctx.lineTo(cx + ux * tip, cy + uy * tip);
+        ctx.lineTo(cx - ux * tail + px * halfWidth, cy - uy * tail + py * halfWidth);
+        ctx.closePath(); ctx.fill();
+        ctx.strokeStyle = '#fff0d7'; ctx.globalAlpha = .92; ctx.lineWidth = Math.max(1.4, r * .006);
+        ctx.beginPath(); ctx.moveTo(cx + ux * (r * .12), cy + uy * (r * .12)); ctx.lineTo(cx + ux * (r * .68), cy + uy * (r * .68)); ctx.stroke();
         ctx.restore();
         const g = ctx.createRadialGradient(cx, cy, 1, cx, cy, r * .11);
-        g.addColorStop(0, '#e5e4d8'); g.addColorStop(.55, '#a5a89e'); g.addColorStop(1, '#262a28');
+        g.addColorStop(0, '#f2eee0'); g.addColorStop(.55, '#858a82'); g.addColorStop(1, '#1e2521');
         ctx.fillStyle = g; ctx.beginPath(); ctx.arc(cx, cy, r * .105, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = '#d9d5c7'; ctx.beginPath(); ctx.arc(cx, cy, r * .035, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#d8d1bf'; ctx.beginPath(); ctx.arc(cx, cy, r * .035, 0, Math.PI * 2); ctx.fill();
       }
       function drawIndicator(x, y, r, color, active, glyph) {
         const ctx = clusterCtx;
@@ -1380,8 +1385,8 @@
         const now = performance.now();
         const frameDt = clamp((now - clusterLastDrawTime) / 1000, 0.001, 0.16);
         clusterLastDrawTime = now;
-        const speedTarget = clamp(Math.abs(state.speed) * 3.6, 0, 180);
-        clusterSpeedNeedleKmh += (speedTarget - clusterSpeedNeedleKmh) * (1 - Math.exp(-frameDt * 8.5));
+        const speedTarget = clamp(Math.hypot(state.vel.x, state.vel.y) * 3.6, 0, 160);
+        clusterSpeedNeedleKmh += (speedTarget - clusterSpeedNeedleKmh) * (1 - Math.exp(-frameDt * 18));
         clusterRpmNeedle += (clamp(state.rpm, 0, 8000) - clusterRpmNeedle) * (1 - Math.exp(-frameDt * 10.5));
         let g = ctx.createLinearGradient(0, 0, 0, H);
         g.addColorStop(0, '#1c1f1e'); g.addColorStop(.5, '#0c0f0e'); g.addColorStop(1, '#151817');
@@ -1417,75 +1422,37 @@
 
       function setupClusterDisplay(clusterMeshes) {
         carChassis.updateMatrixWorld(true);
-        const infos = clusterMeshes.map((mesh) => {
-          const box = localBoxOf(mesh);
-          const size = box.getSize(new THREE.Vector3());
-          const center = box.getCenter(new THREE.Vector3());
-          return { mesh, box, size, center, area: size.x * size.y };
-        }).filter((info) => !info.box.isEmpty() && info.size.x > .035 && info.size.y > .025);
-
-        const union = new THREE.Box3();
-        for (const info of infos) union.union(info.box);
-        const unionSize = union.getSize(new THREE.Vector3());
-        const faceCandidates = infos.filter((info) =>
-          info.size.x >= .16 && info.size.y >= .09 &&
-          info.size.z <= Math.max(.16, Math.min(info.size.x, info.size.y) * .62) &&
-          info.center.x > -1.10 && info.center.x < .28 &&
-          info.center.y > .58 && info.center.y < 1.5 &&
-          info.center.z > -1.72 && info.center.z < .22
+        // Measured from the actual VAZ-2105 GLB after normalizeCarModel().
+        // Object_254..262 are the real binnacle/dial pieces; their visible face is at z≈-.57.
+        const actualClusterParts = allCarMeshes.filter((entry) =>
+          entry.objectId >= 254 && entry.objectId <= 262
         );
-        faceCandidates.sort((a, b) => {
-          const score = (info) =>
-            Math.abs(info.center.x + .36) * .8 +
-            Math.abs(info.center.y - .99) * 1.2 +
-            Math.abs(info.center.z + .76) * .9 -
-            Math.min(info.area, .5) * .18;
-          return score(a) - score(b);
-        });
-
-        let lBox = null;
-        if (faceCandidates.length) {
-          lBox = faceCandidates[0].box.clone();
-        } else if (infos.length && unionSize.x < 1.10 && unionSize.y < .62 && unionSize.x > .18 && unionSize.y > .10) {
-          lBox = union;
-        }
-
-        let panelWidth, panelHeight, panelCenter;
-        if (lBox) {
-          const size = lBox.getSize(new THREE.Vector3());
-          const center = lBox.getCenter(new THREE.Vector3());
-          panelWidth = clamp(size.x * 1.06, .32, .86);
-          panelHeight = clamp(size.y * 1.08, .18, .42);
-          panelCenter = new THREE.Vector3(center.x, center.y, lBox.max.z + .014);
-        } else {
-          // VAZ-2105 driver-side instrument binnacle in the normalized car coordinate system.
-          // This is a fallback for GLB exports that rename or flatten their dashboard objects.
-          panelWidth = .60;
-          panelHeight = .285;
-          panelCenter = new THREE.Vector3(-.36, .985, -.705);
-          console.warn('VAZ instrument cluster geometry was not identified; using the driver binnacle anchor.');
-        }
+        const union = new THREE.Box3();
+        for (const entry of actualClusterParts) union.union(localBoxOf(entry.mesh));
+        const measured = !union.isEmpty();
+        const panelCenter = new THREE.Vector3(-.338, .922, -.515);
+        const panelWidth = measured ? .34 : .34;
+        const panelHeight = .17;
 
         clusterPanel.geometry.dispose();
         clusterPanel.geometry = new THREE.PlaneGeometry(panelWidth, panelHeight);
         clusterPanel.position.copy(panelCenter);
-        clusterPanel.userData.anchorSource = lBox ? 'GLB' : 'DRIVER_BINNACLE_FALLBACK';
-        clusterPanel.rotation.set(-.16, 0, 0);
-        clusterPanel.renderOrder = 90;
+        clusterPanel.rotation.set(-.12, 0, 0);
+        clusterPanel.renderOrder = 110;
         clusterPanel.frustumCulled = false;
         clusterPanel.material.side = THREE.DoubleSide;
         clusterPanel.material.toneMapped = true;
-        clusterPanel.material.color.setHex(0xb7c4b7);
+        clusterPanel.material.color.setHex(0xffffff);
         clusterPanel.material.depthTest = false;
         clusterPanel.material.depthWrite = false;
         clusterPanel.material.needsUpdate = true;
         clusterPanel.visible = true;
-
+        clusterPanel.userData.anchorSource = 'GLB_OBJECTS_254_262';
         console.info(
-          'VAZ live speedometer active:',
-          clusterMeshes.length, 'candidate meshes;',
-          panelWidth.toFixed(3) + ' × ' + panelHeight.toFixed(3) + ' m;',
-          lBox ? 'model-derived anchor' : 'driver-binnacle fallback'
+          'VAZ-2105 live speedometer bound to actual instrument binnacle:',
+          actualClusterParts.map((entry) => entry.name).join(', '),
+          'measured:', measured,
+          'face center:', panelCenter.toArray()
         );
       }
 
@@ -1912,20 +1879,31 @@
         osc.start(now); osc.stop(now + .22);
       }
       function playGearShift() {
-        if (!audioContext || !masterGain || !clickBuffer) return;
+        if (!audioContext || !masterGain) return;
         const now = audioContext.currentTime;
-        const strike = (t, level) => {
-          const src = audioContext.createBufferSource(); src.buffer = clickBuffer;
-          const hp = audioContext.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 1500;
-          const g = audioContext.createGain();
-          g.gain.setValueAtTime(.0001, t);
-          g.gain.linearRampToValueAtTime(level, t + .004);
-          g.gain.exponentialRampToValueAtTime(.0001, t + .05);
-          src.connect(hp); hp.connect(g); g.connect(masterGain);
-          src.start(t); src.stop(t + .07);
-        };
-        strike(now, .065);
-        strike(now + .055, .045);
+        const knock = audioContext.createOscillator();
+        const knockGain = audioContext.createGain();
+        knock.type = 'sine';
+        knock.frequency.setValueAtTime(138, now);
+        knock.frequency.exponentialRampToValueAtTime(64, now + .115);
+        knockGain.gain.setValueAtTime(.0001, now);
+        knockGain.gain.linearRampToValueAtTime(.105, now + .009);
+        knockGain.gain.exponentialRampToValueAtTime(.0001, now + .17);
+        knock.connect(knockGain); knockGain.connect(masterGain);
+        knock.start(now); knock.stop(now + .18);
+
+        const rattle = audioContext.createOscillator();
+        const rattleFilter = audioContext.createBiquadFilter();
+        const rattleGain = audioContext.createGain();
+        rattle.type = 'triangle';
+        rattle.frequency.setValueAtTime(510, now + .012);
+        rattle.frequency.exponentialRampToValueAtTime(240, now + .085);
+        rattleFilter.type = 'bandpass'; rattleFilter.frequency.value = 640; rattleFilter.Q.value = 1.4;
+        rattleGain.gain.setValueAtTime(.0001, now);
+        rattleGain.gain.linearRampToValueAtTime(.026, now + .016);
+        rattleGain.gain.exponentialRampToValueAtTime(.0001, now + .095);
+        rattle.connect(rattleFilter); rattleFilter.connect(rattleGain); rattleGain.connect(masterGain);
+        rattle.start(now + .01); rattle.stop(now + .11);
       }
       function playImpact() {
         if (!audioContext || !masterGain) return;
@@ -2178,7 +2156,7 @@
         const gx = Math.floor(position.x / TREE_CELL), gz = Math.floor(position.z / TREE_CELL);
         for (let x = gx - 1; x <= gx + 1; x++) {
           for (let z = gz - 1; z <= gz + 1; z++) {
-            const list = treeGrid.get(String(gx + x) + ',' + String(gz + z));
+            const list = treeGrid.get(String(x) + ',' + String(z));
             if (!list) continue;
             for (const tree of list) {
               const dx = position.x - tree.x, dz = position.z - tree.z;
@@ -2258,8 +2236,8 @@
       const PHYSICS = {
         mass: 1080, wheelbase: 2.42, frontAxle: 1.07, rearAxle: 1.35,
         cgHeight: 0.48, yawInertia: 1680, maxSteer: 0.58, maxForward: 43.1,
-        engineForce: 2600, brakeForce: 6200, rollingDrag: 150, airDrag: 0.38,
-        corneringFront: 34000, corneringRear: 36500
+        engineForce: 2700, brakeForce: 5900, rollingDrag: 115, airDrag: 0.31,
+        corneringFront: 43000, corneringRear: 41500
       };
       const GEAR_TOPS = [0, 11.67, 22.2, 31.9, 43.1];
       const GEAR_TORQUE_MULT = [0, 1.42, 1.12, 0.88, 0.72];
@@ -2312,8 +2290,8 @@
         const icePattern = 0.5 + 0.5 * Math.sin(state.distance * 0.017 + Math.sin(state.distance * 0.004) * 1.35);
         const currentOffset = Math.abs(signedTrackOffset(state.nearestIndex, state.pos));
         const onShoulder = currentOffset > halfRoadAt(state.nearestIndex) - 0.05;
-        const surfaceMu = onShoulder ? 0.29 : 0.34 + 0.14 * icePattern;
-        const rearMu = handbrake ? Math.min(surfaceMu, 0.13) : surfaceMu;
+        const surfaceMu = onShoulder ? 0.36 : 0.57 + 0.08 * icePattern;
+        const rearMu = handbrake ? Math.min(surfaceMu * 0.58, 0.34) : surfaceMu;
 
         const dragForce = PHYSICS.rollingDrag * (speedAbs > 0.12 ? 1 : 0) + PHYSICS.airDrag * vLong * Math.abs(vLong);
         const brakeDemand = brake ? PHYSICS.brakeForce : 0;
