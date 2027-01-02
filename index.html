@@ -124,7 +124,15 @@
     #radioTrackList { display:grid; grid-template-columns:1fr 1fr; gap:6px; max-height:170px; overflow:auto; }
     .radio-track { padding:9px 10px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; text-align:left; color:#91afc3; background:rgba(7,20,30,.8); border:1px solid rgba(110,161,190,.18); cursor:pointer; font-size:11px; }
     .radio-track.active { color:#bdf1ff; border-color:#3baedc; background:rgba(20,73,97,.42); }
-    #toast { position:fixed; left:50%; top:75px; transform:translateX(-50%); z-index:25; display:none; padding:9px 13px; border:1px solid rgba(150,207,234,.3); color:#e9f7ff; background:rgba(4,13,21,.82); font-size:11px; letter-spacing:.07em; pointer-events:none; }
+
+    #leaderboardList { margin-top:12px; max-height:min(48vh,420px); overflow:auto; border:1px solid rgba(139,205,238,.18); background:rgba(2,9,15,.5); }
+    .leaderboard-row { display:grid; grid-template-columns:34px minmax(0,1fr) auto; gap:9px; align-items:center; padding:10px 11px; border-bottom:1px solid rgba(139,205,238,.10); color:#c8dfed; font-size:12px; }
+    .leaderboard-row:last-child { border-bottom:0; }
+    .leaderboard-row strong { color:#f0f8ff; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .leaderboard-row .rank { color:#80c8e8; font-variant-numeric:tabular-nums; }
+    .leaderboard-row .time { color:#f0d998; font-variant-numeric:tabular-nums; white-space:nowrap; }
+    #leaderboardStatus { min-height:20px; color:#9cb4c6; font-size:11px; margin-top:8px; }
+    @media(max-width:600px) { #leaderboardOverlay .card { padding:20px 16px; } }
     @media(max-width:600px) { .card{padding:22px;} #speedBlock{left:16px;bottom:15px;} #distance{right:15px;bottom:15px;} #controlsHint{left:10px;top:88px;max-width:230px;font-size:9px;} #helpButton{right:10px;top:48px;} #radioButton{right:10px;top:88px;} #uploadWrap{top:10px;right:10px;} .settings-grid{grid-template-columns:1fr;} .radio-toolbar{grid-template-columns:1fr 1fr;} #radioTrackList{grid-template-columns:1fr;} #hudBrand{left:15px;top:14px;} #hudBrand strong{font-size:16px;} }
   </style>
   <script type="importmap">
@@ -255,7 +263,10 @@
     </div>
   </div>
   <div id="finishOverlay" class="overlay">
-    <div class="card"><div class="eyebrow">Финиш</div><h2>Отрезок пройден</h2><p id="finishText">Время заезда</p><div class="credits">Dalniy Sever · by NorthStudio</div><div class="actions"><button class="action" id="finishRestart">ЕЩЁ ЗАЕЗД</button><button class="action" id="finishMenu">В МЕНЮ</button></div></div>
+    <div class="card"><div class="eyebrow">Финиш</div><h2>Отрезок пройден</h2><p id="finishText">Время заезда</p><p id="finishRecordStatus">Результат не отправлен</p><div class="credits">Dalniy Sever · by NorthStudio</div><div class="actions"><button class="action" id="finishLeaderboard">ГЛОБАЛЬНЫЙ РЕЙТИНГ</button><button class="action" id="finishRestart">ЕЩЁ ЗАЕЗД</button><button class="action" id="finishMenu">В МЕНЮ</button></div></div>
+  </div>
+  <div id="leaderboardOverlay" class="overlay">
+    <div class="card"><div class="eyebrow">NorthStudio · Online</div><h2>Глобальный рейтинг</h2><p>Лучшие времена игроков Dalniy Sever · режим «1 круг».</p><div id="leaderboardList"><div class="leaderboard-row">Загрузка рейтинга…</div></div><div id="leaderboardStatus"></div><div class="actions"><button class="action" id="leaderboardRefresh">ОБНОВИТЬ</button><button class="action" id="leaderboardClose">ЗАКРЫТЬ</button></div></div>
   </div>
   <div id="errorBox" style="display:none;position:fixed;left:12px;right:12px;bottom:12px;z-index:100;background:#3a1010;color:#ffe4e4;border:1px solid #d55;padding:12px;font:12px/1.5 monospace;white-space:pre-wrap;max-height:40vh;overflow:auto"></div>
 
@@ -2438,7 +2449,7 @@
         state.heading = Math.atan2(-startTangent.x, -startTangent.z);
         state.angularVel = 0; state.steerAngle = 0;
         state.speed = 0; state.rpm = 850; state.gear = 1; state.throttle = 0; state.brake = 0; state.handbrake = false;
-        state.running = true; state.paused = false; state.crashed = false; state.finished = false;
+        state.running = true; state.paused = false; state.crashed = false; state.finished = false; state.recordSubmitted = false;
         $('loadingNote').style.display = 'none';
         state.elapsed = 0; state.distance = 0; state.lap = 0; state.nearestIndex = 0; state.previousIndex = 0; state.driftSeconds = 0;
         state.bodyRoll = 0; state.bodyPitch = 0; state.shake = 0; state.collisionCooldown = 1.2;
@@ -2476,11 +2487,111 @@
         $('mobileControls').style.display = mobileControlsActive ? 'block' : 'none';
         history.length = Math.max(0, history.indexOf(snapshot));
       }
+      const LEADERBOARD_API = 'https://dalniy-sever-api.evilarthasroflanebalo.workers.dev';
+      function getPilotId() {
+        const key = 'dalniy_sever_pilot_id';
+        try {
+          let id = localStorage.getItem(key);
+          if (!id) {
+            id = (crypto.randomUUID ? crypto.randomUUID() : 'pilot-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 14));
+            localStorage.setItem(key, id);
+          }
+          return id;
+        } catch (_) {
+          return 'pilot-' + Math.random().toString(36).slice(2) + Date.now().toString(36);
+        }
+      }
+      function getLeaderboardPlatform() {
+        if (inputDevice === 'iphone') return 'iPhone';
+        if (inputDevice === 'android') return 'Android';
+        return 'PC';
+      }
+      async function submitLapRecord() {
+        if (state.mode !== 'lap' || state.recordSubmitted) return;
+        state.recordSubmitted = true;
+        let nickname = 'PILOT';
+        try { nickname = (localStorage.getItem('northstudio_nick') || 'PILOT').trim().slice(0, 20) || 'PILOT'; } catch (_) {}
+        $('finishRecordStatus').textContent = 'Отправляем результат в глобальный рейтинг…';
+        try {
+          const response = await fetch(LEADERBOARD_API + '/record', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              pilot_id: getPilotId(),
+              nickname,
+              time_ms: Math.round(state.elapsed * 1000),
+              platform: getLeaderboardPlatform(),
+              game_version: 'Beta v0.4'
+            })
+          });
+          const data = await response.json();
+          if (!response.ok || !data.ok) throw new Error(data.error || 'Ошибка отправки');
+          $('finishRecordStatus').textContent = data.saved
+            ? '✓ Результат сохранён в глобальном рейтинге'
+            : 'Твой прежний рекорд быстрее — он оставлен в таблице';
+        } catch (error) {
+          state.recordSubmitted = false;
+          $('finishRecordStatus').textContent = 'Не удалось отправить результат. Проверь соединение и попробуй снова.';
+          console.warn('Leaderboard submission failed:', error);
+        }
+      }
+      function formatLeaderboardTime(ms) {
+        const value = Math.max(0, Number(ms) || 0);
+        const minutes = Math.floor(value / 60000);
+        const seconds = ((value % 60000) / 1000).toFixed(2).padStart(5, '0');
+        return minutes + ':' + seconds;
+      }
+      async function loadLeaderboard() {
+        const list = $('leaderboardList');
+        const status = $('leaderboardStatus');
+        list.replaceChildren();
+        const loading = document.createElement('div');
+        loading.className = 'leaderboard-row';
+        loading.textContent = 'Загрузка рейтинга…';
+        list.appendChild(loading);
+        status.textContent = '';
+        try {
+          const response = await fetch(LEADERBOARD_API + '/leaderboard', { cache: 'no-store' });
+          const data = await response.json();
+          if (!response.ok || !data.ok) throw new Error(data.error || 'Ошибка загрузки');
+          list.replaceChildren();
+          if (!data.records || !data.records.length) {
+            const empty = document.createElement('div');
+            empty.className = 'leaderboard-row';
+            empty.textContent = 'Пока нет рекордов. Стань первым пилотом!';
+            list.appendChild(empty);
+            return;
+          }
+          data.records.forEach((record, index) => {
+            const row = document.createElement('div');
+            row.className = 'leaderboard-row';
+            const rank = document.createElement('span');
+            rank.className = 'rank';
+            rank.textContent = String(index + 1).padStart(2, '0');
+            const name = document.createElement('strong');
+            name.textContent = String(record.nickname || 'PILOT');
+            const time = document.createElement('span');
+            time.className = 'time';
+            time.textContent = formatLeaderboardTime(record.time_ms);
+            row.append(rank, name, time);
+            list.appendChild(row);
+          });
+        } catch (error) {
+          list.replaceChildren();
+          const failed = document.createElement('div');
+          failed.className = 'leaderboard-row';
+          failed.textContent = 'Не удалось загрузить рейтинг.';
+          list.appendChild(failed);
+          status.textContent = String(error.message || error);
+        }
+      }
       function finishRun() {
         state.running = false; state.finished = true;
         $('finishText').textContent = `Время: ${fmtTime(state.elapsed)} · дистанция ${Math.round(state.distance)} м`;
+        $('finishRecordStatus').textContent = state.mode === 'lap' ? 'Подключение к глобальному рейтингу…' : 'Рейтинг доступен для режима «1 круг».';
         $('mobileControls').style.display = 'none';
         $('finishOverlay').style.display = 'flex';
+        if (state.mode === 'lap') submitLapRecord();
       }
 
       // ---------------------------------------------------------------------
@@ -3796,6 +3907,12 @@
       });
       $('pauseRestart').addEventListener('click', () => restartRun(state.mode));
       $('finishRestart').addEventListener('click', () => restartRun(state.mode));
+      $('finishLeaderboard').addEventListener('click', () => {
+        $('leaderboardOverlay').style.display = 'flex';
+        loadLeaderboard();
+      });
+      $('leaderboardRefresh').addEventListener('click', loadLeaderboard);
+      $('leaderboardClose').addEventListener('click', () => { $('leaderboardOverlay').style.display = 'none'; });
       $('finishMenu').addEventListener('click', () => {
         $('finishOverlay').style.display = 'none'; $('hud').style.display = 'none'; $('uploadWrap').style.display = 'none'; $('helpButton').style.display = 'none'; $('radioButton').style.display = 'none'; $('controlsHint').style.display = 'none'; $('mobileControls').style.display = 'none'; closeRadioMenu(); $('menu').style.display = 'flex';
       });
