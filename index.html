@@ -236,10 +236,14 @@
       // ---------------------------------------------------------------------
       const $ = (id) => document.getElementById(id);
       const errorBox = $('errorBox');
+      let runtimeErrorShown = false;
       const reportError = (error) => {
         console.error(error);
+        if (runtimeErrorShown) return;
+        runtimeErrorShown = true;
         errorBox.style.display = 'block';
-        errorBox.textContent += `${error?.stack || error}\n`;
+        const detail = error?.message || String(error);
+        errorBox.textContent = detail + '\\n' + (error?.stack || '');
       };
       window.addEventListener('error', (event) => reportError(event.error || event.message));
       window.addEventListener('unhandledrejection', (event) => reportError(event.reason));
@@ -1151,26 +1155,29 @@
         if (!mesh || !view || mesh.userData.rearMirrorBound) return;
         const source = mesh.material;
         if (!source) return;
-        // Use a dedicated unlit mirror-glass material on the factory GLB mesh itself.
-        // The render target is never drawn on an extra plane or floating sprite.
+        // Safe fallback: reflective night-environment glass on the actual factory pane.
+        // No render-target texture is sampled, so it cannot become a black rectangle.
         const makeGlass = () => {
-          const material = new THREE.MeshBasicMaterial({
-            map: view.target.texture,
-            color: 0xffffff,
+          const material = new THREE.MeshPhysicalMaterial({
+            color: 0x8d9aa7,
+            metalness: 0.78,
+            roughness: 0.19,
+            clearcoat: 0.92,
+            clearcoatRoughness: 0.10,
+            envMapIntensity: 1.18,
             side: THREE.DoubleSide,
-            toneMapped: false,
             transparent: false,
             depthTest: true,
             depthWrite: true,
             fog: false
           });
-          material.name = 'NorthStudio_FactoryMirror_' + view.label;
+          material.name = 'NorthStudio_StaticMirrorGlass_' + view.label;
           return material;
         };
         mesh.material = Array.isArray(source) ? source.map(() => makeGlass()) : makeGlass();
         mesh.userData.rearMirrorBound = true;
         mesh.userData.mirrorViewLabel = view.label;
-        mesh.userData.mirrorSurfaceSource = 'GLB_FACTORY_GLASS';
+        mesh.userData.mirrorSurfaceSource = 'STATIC_ENVIRONMENT_GLASS';
         mesh.renderOrder = 18;
         rearMirrorMeshes.push(mesh);
       }
@@ -3041,7 +3048,9 @@
       }
 
       function renderMainScene() {
-        renderRearMirrors();
+        // Rear-view render targets are disabled until the GLB mirror cameras are validated.
+        // This guarantees exactly one scene render per frame and prevents mirror GPU failures
+        // from interrupting the game loop.
         if (composer) composer.render();
         else renderer.render(scene, camera);
       }
