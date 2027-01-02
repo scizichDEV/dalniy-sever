@@ -263,7 +263,7 @@
       const canvas = $('game');
       const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
       const MAX_ANISOTROPY = Math.min(16, renderer.capabilities.getMaxAnisotropy());
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.15));
       renderer.setSize(window.innerWidth, window.innerHeight);
       renderer.outputColorSpace = THREE.SRGBColorSpace;
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -271,11 +271,17 @@
       renderer.info.autoReset = true;
       renderer.shadowMap.enabled = true;
       renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-      renderer.shadowMap.autoUpdate = true;
+      renderer.shadowMap.autoUpdate = false;
+      renderer.shadowMap.needsUpdate = true;
+      let shadowRefreshClock = 0;
       let resolutionMode = 'auto';
       let fpsLimit = 60;
-      let highQuality = true;
+      let highQuality = false;
       let lastRenderTimestamp = 0;
+      let adaptivePerformanceScale = 0.96;
+      let adaptiveWindowStart = 0;
+      let adaptiveWindowFrames = 0;
+      let lastAdaptiveFps = 60;
 
       const scene = new THREE.Scene();
       const nightColor = new THREE.Color(0x0d1622);
@@ -293,13 +299,13 @@
       const moon = new THREE.DirectionalLight(0x8fa5c4, 0.18);
       moon.position.set(-75, 110, -55);
       moon.castShadow = true;
-      moon.shadow.mapSize.set(4096, 4096);
-      moon.shadow.camera.left = -80;
-      moon.shadow.camera.right = 80;
-      moon.shadow.camera.top = 80;
-      moon.shadow.camera.bottom = -80;
+      moon.shadow.mapSize.set(2048, 2048);
+      moon.shadow.camera.left = -64;
+      moon.shadow.camera.right = 64;
+      moon.shadow.camera.top = 64;
+      moon.shadow.camera.bottom = -64;
       moon.shadow.camera.near = 1;
-      moon.shadow.camera.far = 240;
+      moon.shadow.camera.far = 170;
       moon.shadow.bias = -0.0002;
       scene.add(moon);
       scene.add(new THREE.AmbientLight(0x0d1520, 0.06));
@@ -804,13 +810,18 @@
       }
       const forestLodBatches = { near: [], far: [] };
       let forestLodUpdateClock = 0;
+      let forestLastLodX = NaN, forestLastLodZ = NaN;
       function updateForestLods(dt = 0, force = false) {
         forestLodUpdateClock += dt;
         if (!force && forestLodUpdateClock < .65) return;
         forestLodUpdateClock = 0;
+        const dxSinceLod = state.pos.x - forestLastLodX;
+        const dzSinceLod = state.pos.z - forestLastLodZ;
+        if (!force && Number.isFinite(forestLastLodX) && dxSinceLod * dxSinceLod + dzSinceLod * dzSinceLod < 16) return;
+        forestLastLodX = state.pos.x; forestLastLodZ = state.pos.z;
 
         const nearIndices = [], farIndices = [];
-        const nearRadiusSq = 58 * 58;
+        const nearRadiusSq = 30 * 30;
         const hasNearLod = forestLodBatches.near.length > 0;
         for (let i = 0; i < treeSpots.length; i++) {
           const spot = treeSpots[i];
@@ -1113,15 +1124,17 @@
       const rearMirrorMeshes = [];
       const mirrorViews = [];
       function createMirrorView(position, yaw, label, fov = 78) {
-        const camera = new THREE.PerspectiveCamera(fov, 2, .06, 180);
+        const camera = new THREE.PerspectiveCamera(fov, 2, .06, 120);
         camera.rotation.order = 'YXZ';
         camera.position.copy(position);
         camera.rotation.set(label === 'interior' ? .012 : -.018, yaw, 0);
         carChassis.add(camera);
-        const target = new THREE.WebGLRenderTarget(1024, 512, {
+        const mirrorWidth = label === 'interior' ? 512 : 384;
+        const mirrorHeight = mirrorWidth / 2;
+        const target = new THREE.WebGLRenderTarget(mirrorWidth, mirrorHeight, {
           minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter,
           format: THREE.RGBAFormat, depthBuffer: true, stencilBuffer: false,
-          samples: 4
+          samples: 0
         });
         target.texture.colorSpace = THREE.SRGBColorSpace;
         target.texture.generateMipmaps = false;
@@ -1278,15 +1291,25 @@
         console.info('Mirror system ready:', mirrorViews.map((v) => v.label).join(', '), 'views; surfaces:', rearMirrorMeshes.length);
       }
 
+      let lastMirrorRenderTimestamp = 0;
       function renderRearMirrors() {
         if (!mirrorViews.length) return;
+        const now = performance.now();
+        // Three extra full-scene renders every display frame were a major source of stutter.
+        // Mirror refresh is intentionally capped to 10 Hz; the main view remains full-rate.
+        if (now - lastMirrorRenderTimestamp < 100) return;
+        lastMirrorRenderTimestamp = now;
+
         const previousTarget = renderer.getRenderTarget();
         const visibility = rearMirrorMeshes.map((mesh) => mesh.visible);
         const carModelVisible = loadedCarModel ? loadedCarModel.visible : true;
-        // The mirror cameras sit inside the cabin. Hide the car GLB while rendering their
-        // targets so the roof, rear seats and opaque rear-glass meshes cannot occlude the view.
+        const snowVisibility = [flakes.visible, nearFlakes.visible, groundDrift.visible];
         if (loadedCarModel) loadedCarModel.visible = false;
         for (const mesh of rearMirrorMeshes) mesh.visible = false;
+        // Skip three transparent particle layers in mirror passes; they do not help rear visibility.
+        flakes.visible = false;
+        nearFlakes.visible = false;
+        groundDrift.visible = false;
         try {
           for (const view of mirrorViews) {
             renderer.setRenderTarget(view.target);
@@ -1296,6 +1319,9 @@
         } finally {
           rearMirrorMeshes.forEach((mesh, index) => { mesh.visible = visibility[index]; });
           if (loadedCarModel) loadedCarModel.visible = carModelVisible;
+          flakes.visible = snowVisibility[0];
+          nearFlakes.visible = snowVisibility[1];
+          groundDrift.visible = snowVisibility[2];
           renderer.setRenderTarget(previousTarget);
         }
       }
@@ -2667,7 +2693,7 @@
         return texture;
       }
       const softFlakeTexture = makeSoftFlakeTexture();
-      const FLAKE_COUNT = 14000, FLAKE_RADIUS = 62, FLAKE_HEIGHT = 32;
+      const FLAKE_COUNT = 7000, FLAKE_RADIUS = 62, FLAKE_HEIGHT = 32;
       const flakePositions = new Float32Array(FLAKE_COUNT * 3);
       const flakeVelocities = new Float32Array(FLAKE_COUNT * 3);
       const flakeColors = new Float32Array(FLAKE_COUNT * 3);
@@ -2689,7 +2715,7 @@
       flakes.frustumCulled = false; scene.add(flakes);
 
       // Second, larger near-camera snow layer: stronger turbulent motion in the headlight beams.
-      const NEAR_FLAKE_COUNT = 3000;
+      const NEAR_FLAKE_COUNT = 750;
       const nearFlakePositions = new Float32Array(NEAR_FLAKE_COUNT * 3);
       const nearFlakeVelocities = new Float32Array(NEAR_FLAKE_COUNT * 3);
       const nearFlakeGeometry = new THREE.BufferGeometry();
@@ -2736,7 +2762,7 @@
       nearFlakes.renderOrder = 2;
       scene.add(nearFlakes);
 
-      const DRIFT_COUNT = 1600, DRIFT_RADIUS = 48;
+      const DRIFT_COUNT = 350, DRIFT_RADIUS = 48;
       const driftPositions = new Float32Array(DRIFT_COUNT * 3);
       const driftVelocities = new Float32Array(DRIFT_COUNT * 3);
       const driftColors = new Float32Array(DRIFT_COUNT * 3);
@@ -2875,6 +2901,7 @@
 
       const roadLampGlowPoints = [];
       const nearbyRoadLamps = [];
+      let roadLightingAccumulator = 0;
       const roadsideColliders = [];
       const roadLampWireAnchors = { '-1': [], '1': [] };
       function addRoadsideCollider(x, z, radius, kind) {
@@ -2930,7 +2957,7 @@
 
       // Main post-processing: high-sample MSAA for edges and restrained bloom for lamps,
       // headlights and bright snow. This preset deliberately favors image quality.
-      let antiAliasingMode = '8';
+      let antiAliasingMode = '2';
       let composer = null;
       let bloomPass = null;
       let ssaoPass = null;
@@ -2959,17 +2986,13 @@
 
         composer = new EffectComposer(renderer, target);
         composer.addPass(new RenderPass(scene, camera));
-        // Contact shadows and crevice shading reveal the geometry of the actual dash, wheel and upholstery.
-        ssaoPass = new SSAOPass(scene, camera, window.innerWidth, window.innerHeight);
-        ssaoPass.kernelRadius = 10;
-        ssaoPass.minDistance = 0.0008;
-        ssaoPass.maxDistance = 0.12;
-        composer.addPass(ssaoPass);
+        // SSAO was removed from the real-time path: its full-screen depth kernel caused heavy GPU stalls.
+        ssaoPass = null;
         bloomPass = new UnrealBloomPass(
           new THREE.Vector2(window.innerWidth, window.innerHeight),
+          .055,
           .12,
-          .20,
-          .93
+          .96
         );
         composer.addPass(bloomPass);
         outputPass = new OutputPass();
@@ -2996,19 +3019,19 @@
         let pixelRatio;
         if (resolutionMode === '1920') pixelRatio = Math.min(1920 / width, 1080 / height);
         else if (resolutionMode === '1280') pixelRatio = Math.min(1280 / width, 720 / height);
-        else pixelRatio = Math.min(Math.max(window.devicePixelRatio || 1, 1.25), highQuality ? 2.25 : 1.15);
-        pixelRatio = clamp(pixelRatio, .5, 2.4);
+        else pixelRatio = Math.min(window.devicePixelRatio || 1, highQuality ? 1.30 : 1.08);
+        pixelRatio = clamp(pixelRatio * adaptivePerformanceScale, .55, 1.35);
         renderer.setPixelRatio(pixelRatio);
         renderer.setSize(width, height);
         camera.aspect = width / height;
-        camera.far = highQuality ? 150 : 90;
+        camera.far = highQuality ? 150 : 115;
         camera.updateProjectionMatrix();
         if (scene.fog?.isFogExp2) scene.fog.density = highQuality ? .058 : .068;
-        flakes.geometry.setDrawRange(0, highQuality ? FLAKE_COUNT : Math.floor(FLAKE_COUNT * .66));
+        flakes.geometry.setDrawRange(0, highQuality ? FLAKE_COUNT : Math.floor(FLAKE_COUNT * .78));
         flakes.material.opacity = highQuality ? .42 : .36;
-        nearFlakeGeometry.setDrawRange(0, highQuality ? NEAR_FLAKE_COUNT : Math.floor(NEAR_FLAKE_COUNT * .66));
+        nearFlakeGeometry.setDrawRange(0, highQuality ? NEAR_FLAKE_COUNT : Math.floor(NEAR_FLAKE_COUNT * .72));
         nearFlakes.material.opacity = highQuality ? .40 : .35;
-        groundDrift.geometry.setDrawRange(0, highQuality ? DRIFT_COUNT : Math.floor(DRIFT_COUNT * .58));
+        groundDrift.geometry.setDrawRange(0, highQuality ? DRIFT_COUNT : Math.floor(DRIFT_COUNT * .72));
         groundDrift.material.opacity = highQuality ? .40 : .35;
         resizeMainRenderTarget();
       }
@@ -3023,12 +3046,19 @@
         const headX = state.pos.x + forwardX * 1.45;
         const headY = .82;
         const headZ = state.pos.z + forwardZ * 1.45;
-        nearbyRoadLamps.length = 0;
-        for (const lamp of roadLampGlowPoints) {
-          const dx = lamp.x - state.pos.x, dz = lamp.z - state.pos.z;
-          if (dx * dx + dz * dz < 34 * 34) nearbyRoadLamps.push(lamp);
+        roadLightingAccumulator += dt;
+        if (roadLightingAccumulator >= .22) {
+          roadLightingAccumulator = 0;
+          nearbyRoadLamps.length = 0;
+          let nearestLamp = null, nearestLampDistance = 42 * 42;
+          for (const lamp of roadLampGlowPoints) {
+            const dx = lamp.x - state.pos.x, dz = lamp.z - state.pos.z;
+            const distanceSq = dx * dx + dz * dz;
+            if (distanceSq < nearestLampDistance) { nearestLampDistance = distanceSq; nearestLamp = lamp; }
+          }
+          if (nearestLamp) nearbyRoadLamps.push(nearestLamp);
+          updateRoadLightPool();
         }
-        updateRoadLightPool();
 
         const activeFlakeCount = highQuality ? FLAKE_COUNT : Math.floor(FLAKE_COUNT * .66);
         for (let i = 0; i < activeFlakeCount; i++) {
@@ -3338,9 +3368,9 @@
         }
       }
       function updateNightEnvironment(dt) {
-        if (!pmremGenerator) return;
-        nightEnvironmentClock += dt;
-        refreshNightEnvironment(false);
+        // The static night environment is generated once during setup. Rebuilding PMREM from
+        // the complete environment scene every 3.2 seconds caused noticeable frame-time spikes.
+        // Moving road lamps are still updated in the direct scene lighting pool.
       }
       initNightEnvironment();
 
@@ -3669,6 +3699,26 @@
       // ---------------------------------------------------------------------
       // Main loop.
       // ---------------------------------------------------------------------
+      function updateAdaptivePerformance(now) {
+        adaptiveWindowFrames++;
+        if (!adaptiveWindowStart) { adaptiveWindowStart = now; return; }
+        const elapsed = now - adaptiveWindowStart;
+        if (elapsed < 2000) return;
+        lastAdaptiveFps = adaptiveWindowFrames * 1000 / elapsed;
+        const targetFps = fpsLimit > 0 ? fpsLimit : 60;
+        let changed = false;
+        if (lastAdaptiveFps < targetFps * .72 && adaptivePerformanceScale > .70) {
+          adaptivePerformanceScale = Math.max(.70, adaptivePerformanceScale - .08);
+          changed = true;
+        } else if (lastAdaptiveFps > targetFps * .94 && adaptivePerformanceScale < 1.0) {
+          adaptivePerformanceScale = Math.min(1.0, adaptivePerformanceScale + .025);
+          changed = true;
+        }
+        adaptiveWindowFrames = 0;
+        adaptiveWindowStart = now;
+        if (changed) applyGraphicsSettings();
+      }
+
       let lastTime = performance.now(), radioAccumulator = 0, clusterAccumulator = 0;
       function animate(now) {
         requestAnimationFrame(animate);
@@ -3676,6 +3726,12 @@
         lastRenderTimestamp = now;
         const dt = Math.min(.035, Math.max(.001, (now - lastTime) / 1000));
         lastTime = now;
+        updateAdaptivePerformance(now);
+        shadowRefreshClock += dt;
+        if (shadowRefreshClock >= .16) {
+          shadowRefreshClock = 0;
+          renderer.shadowMap.needsUpdate = true;
+        }
         forestWindTime.value = now * 0.001;
         if (state.running && !state.paused && !state.crashed && !state.finished) {
           state.elapsed += dt;
