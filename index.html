@@ -783,10 +783,11 @@
 
         const nearIndices = [], farIndices = [];
         const nearRadiusSq = 42 * 42;
+        const hasNearLod = forestLodBatches.near.length > 0;
         for (let i = 0; i < treeSpots.length; i++) {
           const spot = treeSpots[i];
           const dx = spot.x - state.pos.x, dz = spot.z - state.pos.z;
-          if (dx * dx + dz * dz < nearRadiusSq) nearIndices.push(i);
+          if (hasNearLod && dx * dx + dz * dz < nearRadiusSq) nearIndices.push(i);
           else farIndices.push(i);
         }
         for (const kind of ['near', 'far']) {
@@ -949,7 +950,7 @@
       let stockRadioMesh = null;
 
       // Live VAZ-2105 instrument cluster: a single emissive-ready CanvasTexture panel.
-      const clusterCanvas = document.createElement('canvas'); clusterCanvas.width = 1024; clusterCanvas.height = 512;
+      const clusterCanvas = document.createElement('canvas'); clusterCanvas.width = 1024; clusterCanvas.height = 320;
       const clusterCtx = clusterCanvas.getContext('2d');
       const clusterTexture = new THREE.CanvasTexture(clusterCanvas);
       clusterTexture.colorSpace = THREE.SRGBColorSpace;
@@ -1421,7 +1422,7 @@
         ctx.restore();
       }
       function drawClusterTexture() {
-        const ctx = clusterCtx, W = 1024, H = 512;
+        const ctx = clusterCtx, W = 1024, H = 320;
         const now = performance.now();
         const frameDt = clamp((now - clusterLastDrawTime) / 1000, 0.001, 0.16);
         clusterLastDrawTime = now;
@@ -1432,31 +1433,31 @@
         g.addColorStop(0, '#1c1f1e'); g.addColorStop(.5, '#0c0f0e'); g.addColorStop(1, '#151817');
         ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
         ctx.fillStyle = 'rgba(0,0,0,.4)';
-        ctx.beginPath(); ctx.arc(292, 262, 210, 0, Math.PI * 2); ctx.fill();
-        ctx.beginPath(); ctx.arc(732, 262, 210, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(292, 160, 132, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(732, 160, 132, 0, Math.PI * 2); ctx.fill();
         // Factory VAZ-2105 layout: tachometer on the left, 0–160 km/h speedometer on the right.
-        drawGauge(292, 256, 190, 8000, 1000, 500, 'об/мин', 6000);
-        drawGauge(732, 256, 190, 160, 20, 10, 'км/ч', null);
+        drawGauge(292, 160, 118, 8000, 1000, 500, 'об/мин', 6000);
+        drawGauge(732, 160, 118, 160, 20, 10, 'км/ч', null);
         const lampsOn = state.running && !state.crashed;
         const blink = Math.sin(state.elapsed * 6.5) > 0;
-        drawIndicator(430, 186, 15, '#35e065', lampsOn && blink, '◄');
-        drawBeamIcon(482, 186, 15, '#3f8ef0', lampsOn);
-        drawIndicator(512, 302, 15, '#e02a22', lampsOn && state.handbrake, '!');
-        drawIndicator(534, 186, 15, '#e8a13c', lampsOn && state.rpm > 6200, '!');
-        drawIndicator(594, 186, 15, '#35e065', lampsOn && blink, '►');
-        drawNeedle(292, 256, 190, clusterRpmNeedle / 8000, '#d9a85e');
-        drawNeedle(732, 256, 190, clusterSpeedNeedleKmh / 160, '#e35a4d');
-        ctx.fillStyle = 'rgba(3,7,6,.92)'; ctx.fillRect(680, 384, 104, 38);
-        ctx.strokeStyle = 'rgba(175,196,176,.55)'; ctx.lineWidth = 1.4; ctx.strokeRect(680, 384, 104, 38);
+        drawIndicator(430, 105, 11, '#35e065', lampsOn && blink, '◄');
+        drawBeamIcon(482, 105, 11, '#3f8ef0', lampsOn);
+        drawIndicator(512, 218, 11, '#e02a22', lampsOn && state.handbrake, '!');
+        drawIndicator(534, 105, 11, '#e8a13c', lampsOn && state.rpm > 6200, '!');
+        drawIndicator(594, 105, 11, '#35e065', lampsOn && blink, '►');
+        drawNeedle(292, 160, 118, clusterRpmNeedle / 8000, '#d9a85e');
+        drawNeedle(732, 160, 118, clusterSpeedNeedleKmh / 160, '#e35a4d');
+        ctx.fillStyle = 'rgba(3,7,6,.92)'; ctx.fillRect(680, 242, 104, 34);
+        ctx.strokeStyle = 'rgba(175,196,176,.55)'; ctx.lineWidth = 1.4; ctx.strokeRect(680, 242, 104, 34);
         ctx.fillStyle = '#e0e6dc'; ctx.font = 'bold 26px monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-        ctx.fillText(String(Math.round(clusterSpeedNeedleKmh)).padStart(3, '0'), 732, 400);
-        ctx.font = '10px Arial'; ctx.fillStyle = '#9eae9f'; ctx.fillText('КМ/Ч', 732, 415);
-        ctx.fillStyle = '#070909'; ctx.fillRect(430, 402, 164, 42);
+        ctx.fillText(String(Math.round(clusterSpeedNeedleKmh)).padStart(3, '0'), 732, 258);
+        ctx.font = '10px Arial'; ctx.fillStyle = '#9eae9f'; ctx.fillText('КМ/Ч', 732, 273);
+        ctx.fillStyle = '#070909'; ctx.fillRect(430, 242, 164, 34);
         ctx.strokeStyle = 'rgba(57,224,108,.4)'; ctx.lineWidth = 1.5;
-        ctx.strokeRect(430, 402, 164, 42);
+        ctx.strokeRect(430, 242, 164, 34);
         ctx.fillStyle = '#cfe8d6';
-        ctx.font = 'bold 25px monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-        ctx.fillText(`${(Math.max(0, state.distance) / 1000).toFixed(1).padStart(5, '0')} км`, 512, 424);
+        ctx.font = 'bold 19px monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(`${(Math.max(0, state.distance) / 1000).toFixed(1).padStart(5, '0')} км`, 512, 259);
         clusterTexture.needsUpdate = true;
       }
 
@@ -1470,9 +1471,9 @@
         const union = new THREE.Box3();
         for (const entry of actualClusterParts) union.union(localBoxOf(entry.mesh));
         const measured = !union.isEmpty();
-        const panelCenter = new THREE.Vector3(-.338, .922, -.515);
-        const panelWidth = measured ? .34 : .34;
-        const panelHeight = .17;
+        const panelCenter = new THREE.Vector3(-.335, .925, -.691);
+        const panelWidth = .29;
+        const panelHeight = .091;
 
         clusterPanel.geometry.dispose();
         clusterPanel.geometry = new THREE.PlaneGeometry(panelWidth, panelHeight);
