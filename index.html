@@ -3167,7 +3167,7 @@
         camera.updateProjectionMatrix();
         if (scene.fog?.isFogExp2) scene.fog.density = inputDevice === 'computer'
           ? (highQuality ? .058 : .068)
-          : (highQuality ? .047 : .052);
+          : (highQuality ? .026 : .030);
         flakes.geometry.setDrawRange(0, highQuality ? FLAKE_COUNT : Math.floor(FLAKE_COUNT * .78));
         flakes.material.opacity = highQuality ? .42 : .36;
         nearFlakeGeometry.setDrawRange(0, highQuality ? NEAR_FLAKE_COUNT : Math.floor(NEAR_FLAKE_COUNT * .72));
